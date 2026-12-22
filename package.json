@@ -1,0 +1,23 @@
+{
+  "name": "editor-lo-mobile",
+  "version": "2.3.0",
+  "description": "Editor Lo v2.3 Mobile — Universal Anti-Fail B-Roll Scanner, Anti-Fade Text, Expanded Fonts, Custom/No SFX, Reference Video & CapCut Mobile Export",
+  "author": "Editor Lo",
+  "license": "MIT",
+  "scripts": {
+    "cap:init:android": "npx cap add android && npx cap sync android",
+    "cap:init:ios": "npx cap add ios && npx cap sync ios",
+    "cap:sync": "npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/filesystem": "^6.0.1",
+    "@capacitor/share": "^6.0.2",
+    "@capacitor/status-bar": "^6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/ios": "^6.1.2"
+  }
+}

@@ -1,0 +1,74 @@
+name: Build Editor Lo v2.3.0 Mobile (Android APK & iOS IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm install
+      - run: npx cap add android
+      - run: npx cap sync android
+      - run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EditorLo-v2.3.0-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  build-ios-unsigned-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx cap add ios
+      - run: npx cap sync ios
+      - name: Add iOS Photo/File Picker Usage Descriptions
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Editor Lo can quyen truy cap thu vien anh/video de dung va xuat du an CapCut.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Editor Lo can quyen camera neu ban quay/chon clip truc tiep.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Editor Lo can quyen micro neu ban ghi am truc tiep.'" "$PLIST" || true
+      - run: |
+          cd ios/App
+          if [ -d "App.xcworkspace" ]; then
+            TARGET_FLAG="-workspace App.xcworkspace"
+          else
+            TARGET_FLAG="-project App.xcodeproj"
+          fi
+          xcodebuild $TARGET_FLAG \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+          APP_PATH=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -n 1)
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/EditorLo.app
+          zip -r EditorLo-v2.3.0-iOS-Unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EditorLo-v2.3.0-iOS-Unsigned-IPA
+          path: ios/App/EditorLo-v2.3.0-iOS-Unsigned.ipa

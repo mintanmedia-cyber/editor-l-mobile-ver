@@ -1,0 +1,21 @@
+{
+  "name": "Editor Lỏ v2.3 — Mobile Studio",
+  "short_name": "Editor Lỏ",
+  "description": "Editor Lỏ Mobile (Android/iOS/PWA): CAedit v2.2 Real Schema + video-use 6 Hard Rules + Gemini 4 / 3.8 Flash",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0d0f14",
+  "theme_color": "#0d0f14",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

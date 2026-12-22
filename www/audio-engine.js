@@ -1,0 +1,220 @@
+(function (global) {
+  'use strict';
+  const EditorLo = (global.EditorLo = global.EditorLo || {});
+  let sharedAudioCtx = null;
+
+  async function ensureAudioContext() {
+    const AudioCtx = global.AudioContext || global.webkitAudioContext;
+    if (!AudioCtx) throw new Error('Thiết bị không hỗ trợ Web Audio API.');
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') { try { await sharedAudioCtx.resume(); } catch (_) {} }
+    return sharedAudioCtx;
+  }
+
+  function applyEdgeFades30ms(samples, sampleRate, fadeSec = 0.03) {
+    const out = samples instanceof Float32Array ? new Float32Array(samples) : Float32Array.from(samples);
+    const fadeLen = Math.min(Math.floor(out.length / 2), Math.max(1, Math.floor(sampleRate * fadeSec)));
+    for (let i = 0; i < fadeLen; i++) {
+      const g = i / fadeLen;
+      out[i] *= g;
+      out[out.length - 1 - i] *= g;
+    }
+    return out;
+  }
+
+  function encodeWavPCM16(floatSamples, sampleRate) {
+    const safe = applyEdgeFades30ms(floatSamples, sampleRate, 0.03);
+    const n = safe.length;
+    const buffer = new ArrayBuffer(44 + n * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+    writeStr(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true);
+    writeStr(8, 'WAVE'); writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    writeStr(36, 'data'); view.setUint32(40, n * 2, true);
+    let offset = 44;
+    for (let i = 0; i < n; i++) {
+      let s = Number.isFinite(safe[i]) ? safe[i] : 0;
+      s = s > 1 ? 1 : (s < -1 ? -1 : s);
+      view.setInt16(offset, s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff), true);
+      offset += 2;
+    }
+    return new Uint8Array(buffer);
+  }
+
+  async function analyzeMediaAudio(mediaItem, options = {}) {
+    const dur = Math.max(0.5, Number(mediaItem.duration) || 5);
+    const fallback = {
+      keepRanges: [{ start: 0, end: dur }], silenceRanges: [],
+      peaks: Array.from({ length: 80 }, (_, i) => 0.15 + 0.5 * Math.abs(Math.sin(i * 0.45))),
+      totalSec: dur, savedSec: 0, decoded: false
+    };
+    if (!mediaItem.fileObj || mediaItem.type === 'image' || mediaItem.fileObj.size > 200 * 1024 * 1024) return fallback;
+    try {
+      const ctx = await ensureAudioContext();
+      const arrBuf = await mediaItem.fileObj.arrayBuffer();
+      const audioBuf = await ctx.decodeAudioData(arrBuf.slice(0));
+      const ch0 = audioBuf.getChannelData(0);
+      const sr = audioBuf.sampleRate;
+      const totalSec = audioBuf.duration || dur;
+      const threshDb = options.thresholdDb != null ? Number(options.thresholdDb) : -34;
+      const minSilenceSec = options.minSilenceSec != null ? Number(options.minSilenceSec) : 0.50;
+      const padSec = options.paddingSec != null ? Number(options.paddingSec) : 0.14;
+      const minKeepSec = 0.30;
+      const winSec = 0.025;
+      const winSize = Math.max(1, Math.floor(sr * winSec));
+      const numWin = Math.ceil(ch0.length / winSize);
+      const isSilent = new Uint8Array(numWin);
+      const rawPeaks = new Float32Array(numWin);
+      for (let w = 0; w < numWin; w++) {
+        const s = w * winSize, e = Math.min(ch0.length, s + winSize);
+        let sumSq = 0, maxAbs = 0;
+        for (let i = s; i < e; i++) {
+          const v = ch0[i]; sumSq += v * v;
+          const a = Math.abs(v); if (a > maxAbs) maxAbs = a;
+        }
+        const rms = Math.sqrt(sumSq / Math.max(1, e - s));
+        const db = rms > 1e-7 ? 20 * Math.log10(rms) : -120;
+        isSilent[w] = db < threshDb ? 1 : 0;
+        rawPeaks[w] = maxAbs;
+      }
+      const targetBins = 160, peaks = [], binSize = Math.max(1, Math.floor(numWin / targetBins));
+      for (let b = 0; b < targetBins; b++) {
+        const start = b * binSize, end = Math.min(numWin, start + binSize);
+        let mx = 0;
+        for (let i = start; i < end; i++) if (rawPeaks[i] > mx) mx = rawPeaks[i];
+        peaks.push(Number(Math.min(1, mx).toFixed(3)));
+      }
+      const silenceRanges = [];
+      let st = -1;
+      for (let w = 0; w <= numWin; w++) {
+        const silent = w < numWin ? isSilent[w] === 1 : false;
+        if (silent && st === -1) st = w;
+        else if (!silent && st !== -1) {
+          const t0 = st * winSec, t1 = Math.min(totalSec, w * winSec);
+          if (t1 - t0 >= minSilenceSec) {
+            const a = Math.min(t1, t0 + padSec), b = Math.max(a, t1 - padSec);
+            if (b - a >= 0.14) silenceRanges.push({ start: Number(a.toFixed(3)), end: Number(b.toFixed(3)) });
+          }
+          st = -1;
+        }
+      }
+      const keep = [];
+      let cur = 0;
+      for (const srng of silenceRanges) {
+        if (srng.start - cur >= minKeepSec) keep.push({ start: Number(cur.toFixed(3)), end: Number(srng.start.toFixed(3)) });
+        cur = srng.end;
+      }
+      if (totalSec - cur >= minKeepSec) keep.push({ start: Number(cur.toFixed(3)), end: Number(totalSec.toFixed(3)) });
+      const keepRanges = keep.length ? keep : [{ start: 0, end: totalSec }];
+      const keptSec = keepRanges.reduce((acc, r) => acc + (r.end - r.start), 0);
+      return { keepRanges, silenceRanges, peaks, totalSec, savedSec: Number(Math.max(0, totalSec - keptSec).toFixed(2)), decoded: true };
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  const SFX_CATALOG = [
+    { id: 'pop', name: 'Pop (Hiện chữ)', duration: 0.18 },
+    { id: 'ding', name: 'Ding (Điểm cộng / Số liệu)', duration: 0.55 },
+    { id: 'cutlin', name: 'Cutlin (Nhấn thông số)', duration: 0.24 },
+    { id: 'swish', name: 'Swish (Chuyển cảnh nhẹ)', duration: 0.36 },
+    { id: 'whoosh', name: 'Whoosh (Chuyển cảnh mạnh)', duration: 0.45 },
+    { id: 'wrong_soft', name: 'Wrong Soft (Nhược điểm dịu tai)', duration: 0.42 },
+    { id: 'ui_hint', name: 'UI Hint (Trích dẫn)', duration: 0.30 },
+    { id: 'riser', name: 'Riser (Tăng nhịp)', duration: 0.95 },
+    { id: 'hit', name: 'Sub Bass Hit (Recap)', duration: 0.52 },
+    { id: 'click', name: 'Tech Click', duration: 0.12 }
+  ];
+
+  function synthesizeSfxSamples(sfxId, sampleRate = 22050) {
+    const meta = SFX_CATALOG.find((s) => s.id === sfxId) || SFX_CATALOG[0];
+    const len = Math.floor(meta.duration * sampleRate);
+    const buf = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const t = i / sampleRate, p = i / Math.max(1, len - 1);
+      const env = Math.min(1, p * 20) * Math.min(1, (1 - p) * 14);
+      let v = 0;
+      if (sfxId === 'pop') {
+        const freq = 540 * Math.exp(-16 * t) + 130;
+        v = Math.sin(2 * Math.PI * freq * t) * Math.exp(-16 * t) * 0.85;
+      } else if (sfxId === 'ding') {
+        v = (Math.sin(2 * Math.PI * 1046.5 * t) * 0.6 + Math.sin(2 * Math.PI * 1567.98 * t) * 0.35) * Math.exp(-5.2 * t) * 0.72;
+      } else if (sfxId === 'cutlin') {
+        const sweep = 1200 * Math.exp(-12 * t) + 420;
+        v = Math.sin(2 * Math.PI * sweep * t) * Math.exp(-11 * t) * 0.75;
+      } else if (sfxId === 'swish') {
+        v = ((Math.random() * 2 - 1) * 0.4 + Math.sin(2 * Math.PI * (260 + 680 * p) * t) * 0.3) * Math.sin(Math.PI * p) * 0.62;
+      } else if (sfxId === 'whoosh') {
+        v = ((Math.random() * 2 - 1) * 0.55 + Math.sin(2 * Math.PI * (160 + 920 * p) * t) * 0.35) * Math.sin(Math.PI * p) * 0.72;
+      } else if (sfxId === 'wrong_soft') {
+        const f = t < 0.19 ? 310 : 235;
+        v = (Math.sin(2 * Math.PI * f * t) * 0.65 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.25) * Math.exp(-5.5 * (t % 0.19)) * 0.55;
+      } else if (sfxId === 'ui_hint') {
+        v = (Math.sin(2 * Math.PI * 740 * t) * 0.5 + Math.sin(2 * Math.PI * 987.77 * t) * 0.35) * Math.exp(-8 * t) * 0.55;
+      } else if (sfxId === 'riser') {
+        const f = 140 + 1080 * p * p;
+        v = (Math.sin(2 * Math.PI * f * t) * 0.55 + (Math.random() * 2 - 1) * 0.18 * p) * p * 0.68;
+      } else if (sfxId === 'hit') {
+        const f = 115 * Math.exp(-8 * t) + 38;
+        v = Math.sin(2 * Math.PI * f * t) * Math.exp(-5.2 * t) * 0.90;
+      } else {
+        v = Math.sin(2 * Math.PI * 1850 * t) * Math.exp(-40 * t) * 0.70;
+      }
+      buf[i] = v * env;
+    }
+    return { wavBytes: encodeWavPCM16(buf, sampleRate), samples: buf, sampleRate, duration: meta.duration };
+  }
+
+  async function previewSfx(sfxId) {
+    try {
+      const ctx = await ensureAudioContext();
+      const s = synthesizeSfxSamples(sfxId, 22050);
+      const ab = ctx.createBuffer(1, s.samples.length, s.sampleRate);
+      ab.copyToChannel(s.samples, 0);
+      const src = ctx.createBufferSource();
+      src.buffer = ab;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.5;
+      src.connect(gain); gain.connect(ctx.destination); src.start();
+    } catch (_) {}
+  }
+
+  function synthesizeFlowBgm(scenes, totalDurationSec, style = 'tech', autoDuck = true) {
+    const sr = 22050, dur = Math.max(2, Math.min(240, totalDurationSec || 12)), len = Math.floor(dur * sr);
+    const out = new Float32Array(len);
+    const chordMap = {
+      cinematic: [[130.81, 164.81, 196.0], [110.0, 130.81, 164.81], [146.83, 174.61, 220.0], [98.0, 123.47, 146.83]],
+      viral: [[174.61, 220.0, 261.63], [196.0, 246.94, 293.66], [220.0, 261.63, 329.63], [164.81, 196.0, 246.94]],
+      vlog: [[261.63, 329.63, 392.0], [220.0, 261.63, 329.63], [174.61, 220.0, 261.63], [196.0, 246.94, 293.66]],
+      tech: [[220.0, 261.63, 329.63], [174.61, 220.0, 261.63], [196.0, 246.94, 293.66], [164.81, 196.0, 246.94]]
+    };
+    const chords = chordMap[style] || chordMap.tech;
+    const beatSec = style === 'viral' ? 0.48 : (style === 'cinematic' ? 0.72 : 0.56);
+    const speechZones = (scenes || []).filter((sc) => sc.subtitle && sc.subtitle.trim().length > 0).map((sc) => [sc.start, sc.start + sc.duration]);
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      const chord = chords[Math.floor(t / (beatSec * 4)) % chords.length];
+      let pad = 0;
+      for (let c = 0; c < chord.length; c++) pad += Math.sin(2 * Math.PI * chord[c] * t) * 0.105;
+      const bPos = (t % beatSec) / beatSec;
+      const pulse = Math.sin(2 * Math.PI * (64 * Math.exp(-10 * bPos) + 34) * bPos) * Math.exp(-10 * bPos) * 0.14;
+      const env = Math.min(1, t / 0.8) * Math.min(1, (dur - t) / 1.2);
+      let duck = 1.0;
+      if (autoDuck && speechZones.length) {
+        for (let z = 0; z < speechZones.length; z++) {
+          if (t >= speechZones[z][0] && t <= speechZones[z][1]) { duck = 0.45; break; }
+        }
+      }
+      out[i] = (pad + pulse) * 0.40 * env * duck;
+    }
+    return { wavBytes: encodeWavPCM16(out, sr), duration: dur };
+  }
+
+  EditorLo.AudioEngine = {
+    SFX_CATALOG, ensureAudioContext, applyEdgeFades30ms, encodeWavPCM16,
+    analyzeMediaAudio, synthesizeSfxSamples, previewSfx, synthesizeFlowBgm
+  };
+})(window);

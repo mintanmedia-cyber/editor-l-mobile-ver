@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d0f14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Editor Lỏ v2.3 — Mobile Studio</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-left">
+        <div class="logo">
+          <img src="./icons/icon-192.png" alt="Editor Lỏ" />
+          <div class="logo-text">
+            <span class="brand-name">Editor Lỏ <small class="ver-tag">v2.3</small></span>
+            <span class="runtime-pill" id="runtimeBadge">Mobile</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-right">
+        <button class="btn btn-xs" id="btnSettings">⚙ API</button>
+        <button class="btn btn-xs" id="btnTheme">☀</button>
+        <button class="btn btn-xs btn-green" id="btnExportMobileCapCut">Xuất sang CapCut</button>
+      </div>
+    </header>
+
+    <div class="project-strip">
+      <input type="text" id="inputProjectName" class="project-name-input" value="EditorLo_Mobile" placeholder="Tên dự án" />
+      <select id="selectAspect" class="compact-select" title="Khung hình">
+        <option value="9:16">9:16 Dọc</option>
+        <option value="16:9">16:9 Ngang</option>
+        <option value="1:1">1:1 Vuông</option>
+      </select>
+    </div>
+
+    <div class="studio-body" id="studioBody" data-mobile-view="build">
+      <aside class="left-panel">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="build">1. Nguồn</button>
+          <button class="tab-btn" data-tab="color">2. Màu &amp; LUT</button>
+          <button class="tab-btn" data-tab="director">3. Đạo diễn AI</button>
+        </div>
+
+        <div class="left-scroll">
+          <!-- TAB 1: Media + Salon/Review/Vlog/Recap/Food Theme Packs + 9:16 & 16:9 Captions -->
+          <div class="tab-pane active" id="pane-build">
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Video / Ảnh gốc</div>
+                <div class="row">
+                  <button class="btn btn-xs btn-primary" id="btnAddFolder">+ Thư mục</button>
+                  <button class="btn btn-xs" id="btnAddMedia">+ Chọn file</button>
+                  <button class="btn btn-xs" id="btnClearMedia">Xóa</button>
+                </div>
+              </div>
+              <input type="file" id="fileInputFolder" webkitdirectory directory multiple hidden />
+              <input type="file" id="fileInputMedia" multiple accept="video/*,image/*" hidden />
+              <div class="dropzone" id="mediaDropzone">
+                Chạm để chọn <strong>nhiều video/ảnh</strong> hoặc cả thư mục · Tự nạp <code>.srt</code> / <code>.cube</code> nếu có
+              </div>
+              <div id="folderBadge" class="folder-badge" style="display:none;"></div>
+              <div class="media-grid" id="mediaGrid"></div>
+            </section>
+
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Kịch bản &amp; Bộ Chủ Đề</div>
+                <button class="btn btn-xs" id="btnAutoMatchPack">Tự chọn</button>
+              </div>
+
+              <div class="seg-switch" id="scriptModeSwitch">
+                <button class="seg-opt active" data-smode="script">Có Kịch bản</button>
+                <button class="seg-opt" data-smode="theme_only">Không cần Kịch bản</button>
+              </div>
+
+              <div class="select-row">
+                <label>Bộ Chủ Đề (có sẵn Làm đẹp / Salon, Review, Vlog...)</label>
+                <select id="selectThemePack"></select>
+              </div>
+              <div class="muted-note" id="themePackDesc"></div>
+
+              <div id="scriptBoxWrap" class="sub-box">
+                <div class="block-head">
+                  <span class="muted-inline">Kịch bản / .SRT / Brief</span>
+                  <button class="btn btn-xs" id="btnLoadScript">Nạp .TXT/.SRT</button>
+                  <input type="file" id="fileInputScript" accept=".txt,.srt,.md" hidden />
+                </div>
+                <textarea id="inputScript" placeholder="Dán kịch bản (vd: quy trình làm tóc/nail cho khách hiểu, hoặc review)..."></textarea>
+              </div>
+
+              <div id="themeOnlyBoxWrap" class="info-pill" style="display:none;">
+                <strong>Không cần Kịch bản:</strong> tự dựng theo nhịp cắt, chuyển cảnh, màu &amp; âm thanh của Bộ Chủ Đề đang chọn.
+                <label class="check-item" style="margin-top:6px;">
+                  <input type="checkbox" id="chkAutoThemeTitles" checked /> Tự chèn chữ mở đầu / Bước / Đặt lịch mẫu
+                </label>
+              </div>
+
+              <div class="select-row">
+                <label>Kiểu phụ đề (hỗ trợ cả 9:16 Dọc &amp; 16:9 Ngang)</label>
+                <select id="selectCaptionMode">
+                  <option value="2word_auto">Chữ 2 từ IN HOA (Tự căn 9:16 &amp; 16:9)</option>
+                  <option value="2word_169">Chữ 2 từ IN HOA — Chuẩn 16:9 Ngang (YouTube)</option>
+                  <option value="2word_916">Chữ 2 từ IN HOA — Chuẩn 9:16 Dọc (TikTok/Reels)</option>
+                  <option value="clean_169">Phụ đề câu đầy đủ — 16:9 Ngang (YouTube)</option>
+                  <option value="clean_916">Phụ đề câu đầy đủ — 9:16 Dọc (TikTok/Reels)</option>
+                  <option value="none">Không gắn phụ đề (Video sạch)</option>
+                </select>
+              </div>
+
+              <div class="check-grid">
+                <label class="check-item"><input type="checkbox" id="chkAutoSilence" checked /> Cắt khoảng lặng</label>
+                <label class="check-item"><input type="checkbox" id="chkRemoveFillers" checked /> Lọc từ đệm</label>
+                <label class="check-item"><input type="checkbox" id="chkEnableSfx" checked /> Âm hiệu ứng nhẹ</label>
+                <label class="check-item"><input type="checkbox" id="chkEnableBgm" /> Nhạc nền dịu</label>
+                <label class="check-item"><input type="checkbox" id="chkSafeZone" checked /> Khung an toàn chữ</label>
+              </div>
+            </section>
+            <!-- v2.2: Chữ chống chìm, Font CapCut & Tùy chọn SFX -->
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Chữ chống chìm, Font &amp; Âm thanh (SFX)</div>
+              </div>
+              <div class="select-row">
+                <label>Kiểu hiển thị chữ (Chống chìm vào nền)</label>
+                <select id="selectTextContrast">
+                  <option value="high_box">Hộp nền mờ chống chìm (Đọc rõ 100% — Khuyên dùng)</option>
+                  <option value="strong_outline">Viền đen dày + Bóng sâu (Không hộp)</option>
+                  <option value="clean">Chữ sạch mỏng (Bản cũ)</option>
+                </select>
+              </div>
+              <div class="select-row">
+                <label>Font chữ (Mở rộng bộ font CapCut)</label>
+                <select id="selectFontOverride"></select>
+              </div>
+              <div class="select-row">
+                <label>Hiệu ứng âm thanh (SFX)</label>
+                <select id="selectSfxMode">
+                  <option value="auto">Tự động theo Bộ Chủ Đề</option>
+                  <option value="none">Không chèn SFX (Để tôi tự thêm trong CapCut)</option>
+                  <option value="custom">Chỉ dùng những SFX tôi nhập bên dưới</option>
+                </select>
+              </div>
+              <input type="text" id="inputCustomSfx" style="display:none;" placeholder="Nhập tên SFX mong muốn (vd: pop, ding, swish)..." />
+            </section>
+
+            <!-- v2.2: Video tham khảo (Link YouTube hoặc File video mẫu) -->
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Video tham khảo (Học nhịp &amp; độ mượt)</div>
+                <div class="row">
+                  <button class="btn btn-xs" id="btnPickRefVideo">+ File mẫu</button>
+                  <button class="btn btn-xs" id="btnClearRefVideo" style="display:none;">Xóa</button>
+                </div>
+                <input type="file" id="fileInputRefVideo" accept="video/*" hidden />
+              </div>
+              <div class="row">
+                <input type="text" id="inputRefYoutube" placeholder="Dán link YouTube (Shorts / Video)..." />
+                <button class="btn btn-xs btn-primary" id="btnLearnRef">Học nhịp</button>
+              </div>
+              <input type="text" id="inputRefNote" placeholder="Ghi chú thêm (vd: học nhịp mở đầu nhanh rồi chuyển cảnh mượt)..." />
+              <div id="refBlueprintBox" class="folder-badge" style="display:none;font-weight:500;line-height:1.45;"></div>
+            </section>
+          </div>
+
+          <!-- TAB 2: Simple Plain-Vietnamese Color Grading & LUT -->
+          <div class="tab-pane" id="pane-color">
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Chỉnh màu tự động (1 chạm)</div>
+                <button class="btn btn-xs btn-primary" id="btnAutoGrade">✨ Tự cân màu đẹp</button>
+              </div>
+              <div class="muted-note" id="autoGradeReport">Tự chỉnh sáng tối và màu da hài hòa, tự nhận biết video quay màu nhạt (LOG) để khôi phục màu chuẩn.</div>
+            </section>
+
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Bộ lọc màu có sẵn &amp; File .cube</div>
+                <div class="row">
+                  <button class="btn btn-xs" id="btnLoadCube">+ Nạp .cube</button>
+                  <button class="btn btn-xs" id="btnResetColor">Màu gốc</button>
+                </div>
+                <input type="file" id="fileInputCube" accept=".cube" hidden />
+              </div>
+              <select id="selectLutPreset"></select>
+              <div id="customLutBadge" class="lut-badge" style="display:none;"></div>
+              <div class="slider-grid">
+                <div class="slider-item"><label>Độ đậm màu <span id="valLutStr">100%</span></label><input type="range" id="rngLutStr" min="0" max="100" value="100" /></div>
+                <div class="slider-item"><label>Độ sáng <span id="valBright">0</span></label><input type="range" id="rngBright" min="-50" max="50" value="0" /></div>
+                <div class="slider-item"><label>Độ nét tương phản <span id="valContrast">0</span></label><input type="range" id="rngContrast" min="-50" max="50" value="0" /></div>
+                <div class="slider-item"><label>Độ tươi màu <span id="valSat">0</span></label><input type="range" id="rngSat" min="-50" max="50" value="0" /></div>
+                <div class="slider-item"><label>Ấm / Lạnh <span id="valTemp">0</span></label><input type="range" id="rngTemp" min="-50" max="50" value="0" /></div>
+                <div class="slider-item"><label>Vùng sáng <span id="valHigh">0</span></label><input type="range" id="rngHigh" min="-50" max="50" value="0" /></div>
+                <div class="slider-item"><label>Vùng tối <span id="valShad">0</span></label><input type="range" id="rngShad" min="-50" max="50" value="0" /></div>
+                <div class="slider-item"><label>Viền tối nhẹ <span id="valVig">0</span></label><input type="range" id="rngVig" min="0" max="50" value="0" /></div>
+              </div>
+            </section>
+          </div>
+
+          <!-- TAB 3: AI Director (Auto Gemini 4 / 3.8 + AI Agent + AI Chat Web) -->
+          <div class="tab-pane" id="pane-director">
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Đạo diễn AI</div>
+                <button class="btn btn-xs" id="btnViewProjectMd">Ghi chú</button>
+              </div>
+
+              <div class="dir-switch">
+                <button class="dir-opt active" data-target="auto_gemini" id="optAutoGemini">
+                  <div class="dir-title"><span class="api-dot" id="apiStatusDot"></span>Tự động AI</div>
+                  <div class="dir-sub">Gemini 4 / 3.8</div>
+                </button>
+                <button class="dir-opt" data-target="ai_agent" id="optAiAgent">
+                  <div class="dir-title">AI Agent</div>
+                  <div class="dir-sub">Antigravity · Claude</div>
+                </button>
+                <button class="dir-opt" data-target="ai_chat" id="optAiChat">
+                  <div class="dir-title">AI Chat</div>
+                  <div class="dir-sub">Gemini · ChatGPT Web</div>
+                </button>
+              </div>
+
+              <div id="modeAutoGemini" class="dir-panel">
+                <div class="row" style="justify-content:space-between;align-items:flex-start;">
+                  <span class="muted-note" id="geminiKeyHint">Gắn API Key để gọi Gemini 4 / 3.8 tự dựng video, hoặc chạy tự động offline.</span>
+                  <button class="btn btn-xs" id="btnOpenApiKey">API Key</button>
+                </div>
+                <button class="btn btn-primary" style="width:100%;" id="btnRunGeminiDirector">▶ Tự động AI Dựng Kịch Bản Ngay</button>
+              </div>
+
+              <div id="modeAiAgent" class="dir-panel" style="display:none;">
+                <div class="seg-switch" id="agentToolSwitch">
+                  <button class="seg-opt active" data-agent="antigravity">Antigravity</button>
+                  <button class="seg-opt" data-agent="claude">Claude Code</button>
+                </div>
+                <button class="btn btn-primary" style="width:100%;" id="btnCopyAgentPrompt">Copy Lệnh Antigravity</button>
+                <div class="muted-note">Dán lệnh cho Antigravity hoặc Claude Code, rồi dán khối JSON trả về vào khung dưới.</div>
+              </div>
+
+              <div id="modeAiChat" class="dir-panel" style="display:none;">
+                <div class="row">
+                  <button class="btn btn-primary" style="flex:1;" id="btnCopyChatPrompt">Copy Lệnh cho AI Chat Web</button>
+                  <button class="btn btn-xs" id="btnSheetChat" title="Tùy chọn tải ảnh khung hình gửi thêm">Ảnh (tùy chọn)</button>
+                </div>
+                <div class="muted-note">Dán lệnh vào Gemini Web hoặc ChatGPT Web, rồi copy JSON trả về dán xuống khung dưới.</div>
+              </div>
+
+              <div class="json-import-box">
+                <div class="block-head">
+                  <span class="muted-inline"><strong>Kịch bản JSON từ AI</strong></span>
+                  <div class="row">
+                    <button class="btn btn-xs btn-green" id="btnPasteJsonClip">Dán JSON</button>
+                    <button class="btn btn-xs" id="btnToggleRawJson">Mở ô</button>
+                  </div>
+                </div>
+                <div id="planStatsCard" class="stats-grid" style="display:none;">
+                  <div class="stat-box"><div class="stat-n" id="stAroll">0</div><div class="stat-l">Cảnh chính</div></div>
+                  <div class="stat-box"><div class="stat-n" id="stBroll">0</div><div class="stat-l">Cảnh phụ</div></div>
+                  <div class="stat-box"><div class="stat-n" id="stText">0</div><div class="stat-l">Chữ</div></div>
+                  <div class="stat-box"><div class="stat-n" id="stSfx">0</div><div class="stat-l">Âm thanh</div></div>
+                </div>
+                <div id="rawJsonWrap" style="display:none;">
+                  <textarea id="txtDirectorJson" class="code-mini" placeholder='Dán JSON {"timeline": {...}} hoặc {"scenes": [...]} vào đây...'></textarea>
+                  <button class="btn btn-sm btn-green" style="width:100%;margin-top:6px;" id="btnApplyDirectorJson">Áp dụng JSON lên Timeline</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">Ra lệnh nhanh</div></div>
+              <div class="quick-chips">
+                <button class="chip-btn" data-prompt="Không cần kịch bản, dựng kiểu Salon làm đẹp 9:16, áp màu salon tươi sáng, cắt khoảng lặng và thêm âm nhẹ">Salon / Tóc 9:16</button>
+                <button class="chip-btn" data-prompt="Dựng Review 16:9 ngang, phụ đề câu đầy đủ, tự cân màu đẹp">Review 16:9 Ngang</button>
+                <button class="chip-btn" data-prompt="Dựng Recap nhịp nhanh, màu ấm điện ảnh, chữ 2 từ in hoa">Recap nhanh</button>
+              </div>
+              <div class="chat-box" id="chatBox"></div>
+              <div id="pendingPlanCard" class="plan-card" style="display:none;">
+                <div class="plan-title" id="pendingPlanTitle"></div>
+                <ul id="pendingPlanList"></ul>
+                <div class="row">
+                  <button class="btn btn-xs btn-green" id="btnConfirmPlan">Duyệt &amp; Chạy</button>
+                  <button class="btn btn-xs" id="btnCancelPlan">Hủy</button>
+                </div>
+              </div>
+              <div class="chat-input-row">
+                <input type="text" id="inputChatPrompt" placeholder="Gõ lệnh (vd: dựng kiểu salon 9:16, đổi 16:9 ngang...)" />
+                <button class="btn btn-sm btn-primary" id="btnSendChat">Gửi</button>
+              </div>
+            </section>
+
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Kiểm tra trước khi xuất</div>
+                <span class="qc-badge" id="qcBadge">Chờ dựng</span>
+              </div>
+              <div class="qc-list" id="qcList"></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="left-footer">
+          <button class="btn-run" id="btnRunAutoEdit">▶ DỰNG VIDEO TỰ ĐỘNG</button>
+          <div class="run-status" id="runStatus">Sẵn sàng — chọn video/ảnh để bắt đầu.</div>
+        </div>
+      </aside>
+
+      <!-- PREVIEW / TIMELINE / MOBILE CAPCUT EXPORT -->
+      <main class="right-panel">
+        <div class="preview-card">
+          <div class="preview-toolbar">
+            <span class="time-readout" id="timeReadout">00:00.0 / 00:00.0</span>
+            <div class="row">
+              <button class="btn btn-xs" id="btnCompareOrig">Giữ xem gốc</button>
+              <button class="btn btn-xs" id="btnToggleSafeGuide">Khung chữ</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="previewCanvas" width="540" height="960"></canvas>
+            <video id="hiddenVideo" playsinline webkit-playsinline muted style="display:none;"></video>
+          </div>
+          <div class="transport-bar">
+            <button class="btn btn-sm btn-primary" id="btnPlayPause">▶ Phát</button>
+            <input type="range" id="rngScrub" min="0" max="1000" value="0" />
+            <button class="btn btn-xs" id="btnMutePreview">Tắt tiếng</button>
+          </div>
+        </div>
+
+        <!-- Direct Mobile CapCut Export Card -->
+        <div class="export-mobile-card">
+          <div class="block-head">
+            <div class="block-title">Xuất trực tiếp cho CapCut Điện thoại</div>
+            <button class="btn btn-xs" id="btnOpenCapCutApp">Mở CapCut ↗</button>
+          </div>
+          <label class="check-item" style="font-size:11.5px;">
+            <input type="checkbox" id="chkBurnSubMobile" checked />
+            <span>Gộp sẵn chữ / phụ đề vào video (bỏ tích để xuất video sạch, thêm chữ riêng trong CapCut)</span>
+          </label>
+          <div id="exportProgressBox" class="export-progress" style="display:none;">
+            <div class="row" style="justify-content:space-between;">
+              <span id="exportProgressText">Đang xuất video... 0%</span>
+              <button class="btn btn-xs" id="btnCancelExport">Hủy</button>
+            </div>
+            <div class="prog-track"><div class="prog-fill" id="exportProgressFill"></div></div>
+          </div>
+          <div class="mobile-export-actions">
+            <button class="btn btn-green" style="flex:1;" id="btnRenderShareCapCut">🎬 Xuất Video → Gửi thẳng CapCut</button>
+            <button class="btn btn-sm" id="btnExportSrtMobile">Xuất .SRT</button>
+          </div>
+          <div class="muted-note">
+            Mẹo: Khi bảng Chia sẻ hiện lên, chọn <strong>CapCut</strong> (hoặc Lưu vào Ảnh/Tệp rồi mở trong CapCut điện thoại). Nếu cần đưa sang CapCut Máy tính thì vào <strong>⚙ API → Xuất gói CapCut PC (.ZIP)</strong>.
+          </div>
+        </div>
+
+        <div class="waveform-card">
+          <div class="waveform-head">
+            <span>Sóng âm &amp; Đoạn im lặng đã cắt</span>
+            <span class="muted-inline" id="vadSummary">Chưa phân tích</span>
+          </div>
+          <canvas id="waveformCanvas" width="900" height="60"></canvas>
+        </div>
+
+        <div class="timeline-card">
+          <div class="timeline-head">
+            <span id="sceneCountLabel">Timeline (0 cảnh)</span>
+            <div class="row">
+              <button class="btn btn-xs" id="btnAddScene">+ Cảnh</button>
+              <button class="btn btn-xs" id="btnDeleteScene">Xóa</button>
+            </div>
+          </div>
+          <div class="scene-strip" id="sceneStrip"></div>
+          <div class="scene-inspector" id="sceneInspector" style="display:none;">
+            <div class="inspector-grid">
+              <div class="field"><label>Kiểu chữ</label><select id="insRole"></select></div>
+              <div class="field"><label>Âm hiệu ứng</label><div class="row"><select id="insSfx"></select><button class="btn btn-xs" id="btnTestSfx">Nghe</button></div></div>
+              <div class="field"><label>Chuyển cảnh</label><select id="insTrans"><option value="none">Cắt thẳng</option><option value="fade">Mờ nhẹ</option><option value="dissolve">Hòa tan</option><option value="zoom_in">Phóng nhanh</option><option value="slide_left">Trượt ngang</option></select></div>
+              <div class="field"><label>Thời lượng (giây)</label><input type="number" id="insDur" step="0.1" min="0.3" max="120" /></div>
+              <div class="field field-wide"><label>Nội dung chữ / Phụ đề</label><input type="text" id="insSub" placeholder="Nhập nội dung chữ..." /></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <nav class="mobile-nav" id="mobileNav">
+      <button class="mnav-btn active" data-mview="build">Nguồn</button>
+      <button class="mnav-btn" data-mview="color">Màu</button>
+      <button class="mnav-btn" data-mview="director">AI</button>
+      <button class="mnav-btn" data-mview="preview">Xem &amp; Xuất</button>
+    </nav>
+  </div>
+
+  <!-- Settings & Gemini 4 / 3.8 Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" style="display:none;">
+    <div class="modal">
+      <div class="modal-head">
+        <strong id="modalTitle">Cài đặt Editor Lỏ Mobile v2.1</strong>
+        <button class="btn btn-xs" id="btnCloseModal">Đóng</button>
+      </div>
+      <div class="modal-body" id="modalBodySettings">
+        <div class="field">
+          <label>Gemini API Key (lưu ngay trên điện thoại)</label>
+          <input type="password" id="inputGeminiKey" placeholder="AIzaSy... (Để trống vẫn chạy tự động offline)" />
+        </div>
+        <div class="field">
+          <div class="block-head">
+            <label style="margin:0;">Model Gemini mới nhất</label>
+            <button class="btn btn-xs" id="btnFetchModels">↻ Tải model từ API</button>
+          </div>
+          <select id="selectGeminiModel"></select>
+          <input type="text" id="inputCustomModel" style="display:none;margin-top:4px;" placeholder="Nhập Model ID khác (vd: gemini-4-hydrogen)..." />
+        </div>
+        <div class="field" style="padding-top:8px;border-top:1px solid var(--border);">
+          <label>Tùy chọn phụ: Xuất gói dự án sang CapCut Máy tính (Windows)</label>
+          <input type="text" id="inputWinBaseDir" placeholder="Đường dẫn thư mục video trên PC (tùy chọn)" />
+          <div class="row" style="margin-top:6px;">
+            <button class="btn btn-sm" id="btnExportPcZip">Xuất gói CapCut PC (.ZIP)</button>
+            <button class="btn btn-sm" id="btnExportFfmpeg">Xem Script FFmpeg</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-body" id="modalBodyCode" style="display:none;">
+        <textarea id="txtCodeModal" class="code-viewer" readonly></textarea>
+        <div class="row" style="margin-top:8px;justify-content:flex-end;">
+          <button class="btn btn-sm btn-primary" id="btnCopyCodeModal">Sao chép</button>
+          <button class="btn btn-sm" id="btnDownloadCodeModal">Tải file</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toastEl"></div>
+
+  <script src="./capcut-template-bundle.js"></script>
+  <script src="./theme-packs.js"></script>
+  <script src="./audio-engine.js"></script>
+  <script src="./color-lut-engine.js"></script>
+  <script src="./broll-analyzer.js"></script>
+  <script src="./ref-video-engine.js"></script>
+  <script src="./director-engine.js"></script>
+  <script src="./capcut-engine.js"></script>
+  <script src="./mobile-exporter.js"></script>
+  <script src="./native-bridge.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
