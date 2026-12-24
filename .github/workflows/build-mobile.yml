@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -17,6 +21,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Determine Release Version
+        id: ver
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            v="${GITHUB_REF_NAME#v}"
+          else
+            v=$(node -p "require('./package.json').version || '2.9.0'")
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm install
       - run: npx cap add android
       - run: npx cap sync android
@@ -24,18 +37,46 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+      - name: Prepare named Android APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/EditorLo-v${{ steps.ver.outputs.version }}-Android.apk"
+          ls -lh "dist/EditorLo-v${{ steps.ver.outputs.version }}-Android.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: EditorLo-v2.9.0-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: EditorLo-v${{ steps.ver.outputs.version }}-Android-APK
+          path: dist/EditorLo-v${{ steps.ver.outputs.version }}-Android.apk
+      - name: Publish Android APK & Offline HTML to GitHub Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: "Editor Lo v${{ steps.ver.outputs.version }} Mobile: Android APK, iOS IPA & Offline HTML"
+          body_path: README.md
+          files: |
+            dist/EditorLo-v${{ steps.ver.outputs.version }}-Android.apk
+            standalone/Editor_Lo_v*_Mobile_Offline.html
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-ios-unsigned-ipa:
     runs-on: macos-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Determine Release Version
+        id: ver
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            v="${GITHUB_REF_NAME#v}"
+          else
+            v=$(node -p "require('./package.json').version || '2.9.0'")
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm install
       - run: npx cap add ios
       - run: npx cap sync ios
@@ -46,6 +87,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Editor Lo can quyen camera neu ban quay/chon clip truc tiep.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Editor Lo can quyen micro neu ban ghi am truc tiep.'" "$PLIST" || true
       - run: |
+          VERSION="${{ steps.ver.outputs.version }}"
           cd ios/App
           if [ -d "App.xcworkspace" ]; then
             TARGET_FLAG="-workspace App.xcworkspace"
@@ -67,8 +109,18 @@ jobs:
           APP_PATH=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -n 1)
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/EditorLo.app
-          zip -r EditorLo-v2.9.0-iOS-Unsigned.ipa Payload
+          zip -r "EditorLo-v${VERSION}-iOS-Unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: EditorLo-v2.9.0-iOS-Unsigned-IPA
-          path: ios/App/EditorLo-v2.9.0-iOS-Unsigned.ipa
+          name: EditorLo-v${{ steps.ver.outputs.version }}-iOS-Unsigned-IPA
+          path: ios/App/EditorLo-v${{ steps.ver.outputs.version }}-iOS-Unsigned.ipa
+      - name: Attach iOS IPA to GitHub Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: "Editor Lo v${{ steps.ver.outputs.version }} Mobile: Android APK, iOS IPA & Offline HTML"
+          files: ios/App/EditorLo-v${{ steps.ver.outputs.version }}-iOS-Unsigned.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
