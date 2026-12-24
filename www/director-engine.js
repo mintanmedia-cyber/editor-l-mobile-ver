@@ -3,22 +3,23 @@
   const EditorLo = (global.EditorLo = global.EditorLo || {});
   const FILLER_REGEX = /\b(ừm+|ờm+|à+|ờ+|umm+|uh+|uhh+|er+|ah+|kiểu như|thì là mà|nói chung là)\b/gi;
 
-  const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+  // Real official Gemini API models (live /v1beta/models automatically adds newer Pro/Flash models enabled on user's Key!)
+  const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro';
   const GEMINI_MODELS = [
-    { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Mặc định · Siêu nhanh 5-15s, ổn định)' },
-    { id: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen (Gemini 4 · Suy luận sâu)' },
-    { id: 'gemini-4-neon', label: 'gemini-4-neon (Gemini 4 Neon · Paid · Đa phương thức cao cấp)' },
-    { id: 'gemini-4-argon', label: 'gemini-4-argon (Gemini 4 Argon · Paid)' },
-    { id: 'gemini-4-carbon', label: 'gemini-4-carbon (Gemini 4 Carbon · Paid)' },
-    { id: 'gemini-helium', label: 'gemini-helium (Gemini Helium · Suy luận nhanh)' },
-    { id: 'gemini-3.6-flash', label: 'gemini-3.6-flash (Gemini 3.6 Flash · Phân tích hình tốt)' },
-    { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (Gemini 3.5 Flash-Lite · Siêu nhanh)' }
+    { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (Khuyên dùng · Suy luận & dựng kịch bản sâu nhất)' },
+    { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Nhanh & thông minh · Nghe thoại + Nhìn hình)' },
+    { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (Siêu nhẹ · Tiết kiệm quota)' }
   ];
+
+  const LEGACY_FAKE_MODELS = new Set([
+    'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-argon',
+    'gemini-4-carbon', 'gemini-helium', 'gemini-3.6-flash', 'gemini-3.5-flash-lite',
+    'gemini-2.0-flash', 'gemini-2.0-flash-001', 'gemini-2.0-pro', 'gemini-1.5-pro', 'gemini-1.5-flash'
+  ]);
 
   function migrateDeprecatedModel(modelId) {
     const m = String(modelId || '').trim();
-    if (!m || m === 'gemini-2.5-pro' || m === 'gemini-2.0-pro') return 'gemini-4-hydrogen';
-    if (m === 'gemini-2.5-flash' || m === 'gemini-2.0-flash' || m === 'gemini-2.0-flash-001') return 'gemini-3.8-flash';
+    if (!m || LEGACY_FAKE_MODELS.has(m.toLowerCase())) return DEFAULT_GEMINI_MODEL;
     return m;
   }
 
@@ -86,10 +87,15 @@
 
   function buildAutoTimeline(state, speechMap, parsedScript) {
     const uid = () => EditorLo.CapCutEngine.uuid();
-    // Filter out unplayable (broken codec) & user-excluded clips, then put pinned clips first!
+    // Filter out unplayable, excluded, AND hardware-rejected shaky clips (unless user manually pinned ★)!
     const allPlayable = (state.media || [])
       .filter((m) => (m.type === 'video' || m.type === 'image') && m.playable !== false && !m.excluded);
-    const videos = allPlayable.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    const nonShaky = allPlayable.filter((m) => m.pinned || !(m._brollQuality && m._brollQuality.rejected));
+    // Only fall back to the single least-shaky clip if 100% of clips failed stability check
+    const usablePool = nonShaky.length
+      ? nonShaky
+      : allPlayable.slice().sort((a, b) => ((b._brollQuality && b._brollQuality.avgScore) || 0) - ((a._brollQuality && a._brollQuality.avgScore) || 0)).slice(0, 1);
+    const videos = usablePool.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
     if (!videos.length) return [];
 
     const pack = EditorLo.ThemePacks.getPack(state.themePackId === 'auto' ? 'review' : state.themePackId);
@@ -133,8 +139,10 @@
       const refAvg = state.refBlueprint && Number(state.refBlueprint.avgShotSec) > 0.8 ? Number(state.refBlueprint.avgShotSec) : null;
       const brollTarget = refAvg ? Math.max(1.4, Math.min(4.2, refAvg)) : Math.max(1.8, Math.min(3.2, (pacing.maxSegSec || 3.2) * 0.65));
 
-      // Separate A-Roll (has real speech detected by Adaptive VAD) vs B-Roll (ambient/silent shots)
-      const aRollClips = videos.filter((m) => m.type === 'video' && speechMap[m.id] && speechMap[m.id].hasSpeech);
+      // If Mute Original Audio is ON -> treat ALL clips as visual B-Roll (never keep noisy background TV/video audio as A-Roll!)
+      const aRollClips = state.muteOriginalAudio
+        ? []
+        : videos.filter((m) => m.type === 'video' && speechMap[m.id] && speechMap[m.id].hasSpeech);
       const bRollClips = videos.filter((m) => !aRollClips.includes(m));
       const rawPieces = [];
 
@@ -163,13 +171,36 @@
           }
         }
       } else {
-        // Pure Visual Montage / Recap (no talking): pick ONLY the top 1-2 smooth highlight moments per clip (rhythmic pacing!)
-        const maxWinPerClip = videos.length <= 3 ? 2 : 1;
-        videos.forEach((m, cIdx) => {
-          const paceDur = cIdx === 0 ? Math.min(2.2, brollTarget) : brollTarget;
-          const wins = pickSmartBrollWindows(m, paceDur, maxWinPerClip);
-          wins.forEach((w) => {
-            rawPieces.push({ media: m, srcStart: w.start, dur: w.dur, track: 'a_roll' });
+        // v3.2 Dynamic Story-Curve Montage (Hook -> Rhythm Body -> Climax -> Lingering Ending)
+        // Pick the HIGHEST-SCORING smooth clip as the punchy 1.5s Hook (instead of blindly starting with clip #1!)
+        const rankedByVisual = videos.slice().sort((a, b) => {
+          const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+          if (pinDiff !== 0) return pinDiff;
+          const sa = (a._brollQuality && a._brollQuality.bestWindow && a._brollQuality.bestWindow.score) || 60;
+          const sb = (b._brollQuality && b._brollQuality.bestWindow && b._brollQuality.bestWindow.score) || 60;
+          return sb - sa;
+        });
+        const hookClip = rankedByVisual[0];
+        const restClips = videos.filter((v) => v.id !== hookClip.id);
+        const orderedStory = [hookClip, ...restClips];
+        const maxWinPerClip = orderedStory.length <= 3 ? 2 : 1;
+        // Rhythmic Tension-Pivot-Release duration pattern (never flat monotonous cuts!)
+        const rhythmCurve = [1.55, 2.55, 1.80, 2.30, 1.65, 2.75, 1.90, 3.00];
+        const beatMarks = Array.isArray(state._beatCutDurs) && state._beatCutDurs.length ? state._beatCutDurs : null;
+        let pIdx = 0;
+
+        orderedStory.forEach((m, cIdx) => {
+          const isLastClip = cIdx === orderedStory.length - 1 && orderedStory.length > 1;
+          const baseDur = beatMarks
+            ? beatMarks[pIdx % beatMarks.length]
+            : (isLastClip ? Math.min(3.3, brollTarget * 1.15) : rhythmCurve[pIdx % rhythmCurve.length]);
+          const wins = pickSmartBrollWindows(m, baseDur, maxWinPerClip);
+          wins.forEach((w, wi) => {
+            const dNow = beatMarks
+              ? Math.min(w.dur + 0.8, beatMarks[pIdx % beatMarks.length])
+              : (wi > 0 ? Math.min(w.dur, rhythmCurve[pIdx % rhythmCurve.length]) : w.dur);
+            rawPieces.push({ media: m, srcStart: w.start, dur: Math.max(0.8, dNow), track: 'a_roll' });
+            pIdx++;
           });
         });
       }
@@ -201,6 +232,8 @@
           start: Number(cursor.toFixed(2)), duration: dur, subtitle: sub, textRole: role,
           sfx: resolveSceneSfx(state, sfx, idx), transition: trans,
           zoom: !isFreePack && idx % 2 === 1 ? Math.min(1.06, pacing.zoomAlt || 1.04) : 1.0,
+          mute: Boolean(state.muteOriginalAudio || p.track === 'b_roll'),
+          volume: (state.muteOriginalAudio || p.track === 'b_roll') ? 0.0 : 1.0,
           fadeMs: 30, track: p.track || 'a_roll'
         });
         cursor += dur;
@@ -245,7 +278,10 @@
       scenes.push({
         id: uid(), mediaId: clip.id, sourceStart: srcStart, start: Number(cursor.toFixed(2)), duration: dur,
         subtitle: item.text, textRole: role, sfx: resolveSceneSfx(state, baseSfx, idx), transition: trans,
-        zoom: !isFreePack && idx % 2 === 1 ? (pacing.zoomAlt || 1.04) : 1.0, fadeMs: 30, track: useBroll ? 'b_roll' : 'a_roll'
+        zoom: !isFreePack && idx % 2 === 1 ? (pacing.zoomAlt || 1.04) : 1.0,
+        mute: Boolean(state.muteOriginalAudio || useBroll),
+        volume: (state.muteOriginalAudio || useBroll) ? 0.0 : 1.0,
+        fadeMs: 30, track: useBroll ? 'b_roll' : 'a_roll'
       });
       cursor += dur;
     });
@@ -357,14 +393,15 @@
     return c.toDataURL('image/jpeg', 0.82);
   }
 
-  function buildDirectorPrompt(state, targetMode, agentTool = 'antigravity') {
+  function buildDirectorPrompt(state, targetMode, agentTool = 'antigravity', audioMapText = '') {
     const packId = state.themePackId === 'auto' ? 'review' : state.themePackId;
     const pack = EditorLo.ThemePacks.getPack(packId);
     const agentLabel = agentTool === 'claude' ? 'Claude Code' : 'Antigravity';
-    const playableMedia = (state.media || []).filter((m) => m && m.playable !== false && !m.excluded);
+    const playableMedia = (state.media || []).filter((m) => m && m.playable !== false && !m.excluded && (m.pinned || !(m._brollQuality && m._brollQuality.rejected)));
+    const rejectedNames = (state.media || []).filter((m) => m && !m.pinned && m._brollQuality && m._brollQuality.rejected).map((m) => `${m.name} (${m._brollQuality.rejectReason || 'rung giật nặng'})`);
     const mediaLines = playableMedia.map((m, i) => {
       const vad = state.speechMap && state.speechMap[m.id];
-      const roleTag = vad && vad.hasSpeech ? '[A-ROLL CÓ THOẠI]' : '[B-ROLL / CẢNH QUAY]';
+      const roleTag = (!state.muteOriginalAudio && vad && vad.hasSpeech) ? '[A-ROLL CÓ THOẠI]' : '[B-ROLL / CẢNH QUAY]';
       const speechNote = vad && vad.keepRanges ? ` | Nói sạch: ${vad.keepRanges.map((r) => `[${r.start.toFixed(1)}-${r.end.toFixed(1)}s]`).join(', ')}` : '';
       const bq = m._brollQuality;
       const smoothNote = bq && bq.analyzed && bq.bestWindow ? ` | BEST_SMOOTH: [${bq.bestWindow.start.toFixed(1)}-${bq.bestWindow.end.toFixed(1)}s]` : '';
@@ -374,8 +411,8 @@
     }).join('\n') || '  (Chưa nạp clip hợp lệ nào)';
 
     const header = targetMode === 'ai_agent'
-      ? `# Editor Lỏ v3.0 Mobile × AI Agent (${agentLabel}) — LỆNH ĐẠO DIỄN DỰNG VIDEO`
-      : `SYSTEM ROLE: Editor Lỏ v3.0 — AI Video Editing Director (Mobile Native + CapCut Compatible)`;
+      ? `# Editor Lỏ v3.2 Mobile × AI Agent (${agentLabel}) — LỆNH ĐẠO DIỄN DỰNG VIDEO`
+      : `SYSTEM ROLE: Editor Lỏ v3.2 — AI Video Editing Director (Mobile Native + CapCut Compatible)`;
 
     const scriptNote = state.noScriptMode
       ? `CHẾ ĐỘ KHÔNG CẦN KỊCH BẢN — Hãy tự quan sát ảnh Contact Sheet để nhận diện nội dung thực tế trong video, chọn nhịp dựng chuẩn "${pack.name}" (${pack.subtitle}), viết tiêu đề/phụ đề tiếng Việt ĐÚNG NỘI DUNG THẬT trong hình (TUYỆT ĐỐI không viết chữ mẫu vô nghĩa kiểu "EditorLo Mobile" hay "PHẦN 2").`
@@ -393,14 +430,16 @@ DANH SÁCH MEDIA HỢP LỆ (CHỈ DÙNG ĐÚNG TÊN FILE DƯỚI ĐÂY):
 ${mediaLines}
 
 ${EditorLo.RefVideoEngine ? EditorLo.RefVideoEngine.formatRefPromptBlock(state.refBlueprint) : ''}${EditorLo.ProTools ? EditorLo.ProTools.formatWhisperDictBlock(state.whisperDict) : ''}${EditorLo.ProTools ? EditorLo.ProTools.formatEditMemoryBlock(packId) : ''}${EditorLo.SmartWorkflow ? EditorLo.SmartWorkflow.formatRefRolesBlock(state.refRoles) : ''}${EditorLo.SmartWorkflow ? EditorLo.SmartWorkflow.formatBrollSelectionBlock(state.media) : ''}
-CHÍNH SÁCH SFX & NHỊP CẮT:
+${rejectedNames.length ? 'CLIP ĐÃ TỰ LOẠI DO RUNG GIẬT NẶNG (KHÔNG ĐƯỢC DÙNG): ' + rejectedNames.join(', ') + '\n\n' : ''}CHÍNH SÁCH ÂM THANH GỐC, SFX & NHỊP CẮT:
+- Tiếng gốc clip: ${state.muteOriginalAudio ? 'BẮT BUỘC TẮT TIẾNG GỐC TẤT CẢ CLIP (đặt "mute": true, "volume": 0.0 cho MỌI video_segments vì clip gốc chứa tạp âm nền)' : 'Giữ tiếng ở A-Roll có thoại, tắt tiếng (mute: true) ở B-Roll phủ'}
 - Âm thanh SFX: ${state.sfxMode === 'none' ? 'KHÔNG chèn sfx_events (để mảng rỗng [])' : (state.sfxMode === 'custom' && state.customSfx ? 'CHỈ dùng SFX: ' + state.customSfx : 'Tự động dịu tai, vừa phải')}
 
-QUY TẮC BẮT BUỘC:
-1. Quan sát kỹ ảnh Contact Sheet đính kèm (có nhiều khung hình theo mốc giây @Xs) để hiểu nội dung thật, chọn đúng đoạn đẹp nhất, KHÔNG bịa tên file mới.
-2. Cắt chặt khoảng lặng ở clip A-Roll; với clip B-Roll chỉ nhặt các đoạn BEST_SMOOTH ngắn gọn (1.5s–3.5s), tuyệt đối tránh AVOID_FAIL và không để đoạn lỗi <0.5s.
-3. Nếu có cả A-Roll (có thoại) và B-Roll (cảnh phủ), đặt A-Roll nối tiếp trên track "a_roll" và đặt B-Roll phủ lên trên với track "b_roll" kèm "timeline_start_ms" chính xác (tránh phủ che mặt ở 3s đầu Hook).
-4. Mỗi đoạn in_ms / out_ms KHÔNG ĐƯỢC vượt quá thời lượng file gốc. Dùng zoom nhẹ nhàng (1.0 hoặc 1.03–1.05).
+${audioMapText ? 'BẢN ĐỒ AUDIO LỜI THOẠI ĐÍNH KÈM (AI NGHE TRỰC TIẾP):\n' + audioMapText + '\n\n' : ''}TƯ DUY BIÊN TẬP CHUYÊN NGHIỆP (BẮT BUỘC — KHÔNG GHÉP ĐỀU TAY):
+1. **Lập Bản Thiết Kế Cảm Xúc (Blueprint) trước khi cắt:** Chọn 1 khoảnh khắc/câu nói đinh (Anchor) làm **HOOK mở màn cực gọn (1.3s–1.8s)** kéo sự chú ý ngay, sau đó triển khai nhịp **Nén – Phanh – Xả** (thân bài 2.0s–3.4s có nhịp thở -> tăng tốc cao trào -> kết phim có dư âm 2.6s–3.2s).
+2. **Nghe thoại thật & Cắt nói vấp (Retake):** Nếu có file audio đính kèm, NGHE KỸ lời nói thật trong clip để **bỏ hẳn các câu nói vấp/nói lặp lại**, giữ câu nói tự nhiên nhất và viết phụ đề tiếng Việt chuẩn xác khớp từng mốc thời gian (chừa khoảng thở ~0.18s đầu/đuôi câu, không cắt cụt hơi).
+3. **Phép thử "Nhấc shot thừa" & Chống lặp góc:** Với clip B-Roll chỉ nhặt các đoạn BEST_SMOOTH đẹp nhất, tuyệt đối tránh AVOID_FAIL; không ghép 2 cảnh na ná nhau liền kề; đổi nhịp độ dài giữa các cảnh để video cuốn hút (không cắt đều tăm tắp 2.5s mọi cảnh).
+4. **Phối A-Roll & B-Roll tinh tế:** Không phủ B-Roll che mặt người nói trong 3s đầu (Hook) hoặc lúc đang nhấn ý chính; đặt B-Roll phủ với track "b_roll" + "timeline_start_ms" chính xác + "mute": true. Dùng zoom nhịp nhẹ xen kẽ ("scale": 1.0 và 1.04–1.06) để khung hình có chiều sâu.
+5. Mọi in_ms / out_ms PHẢI nằm trong thời lượng thật của file gốc; KHÔNG bịa tên file ngoài danh sách.
 5. Chỉ dùng archetype trong: hook_title, chapter_title, popup_callout, spec_callout, stat_metric, pro_point, con_warning, compare_label, quote_highlight, price_highlight, lower_third, emphasis_caption, cta_badge.
 6. Chỉ dùng sfx_type trong: none, pop, ding, cutlin, swish, whoosh, wrong_soft, ui_hint, riser, hit, click.
 
@@ -658,7 +697,7 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
     };
   }
 
-  // Live fetch latest Gemini models directly from user's API key (matches Windows v2.0.1)
+  // Live fetch real Gemini models from user's API key, ranked strictly by Generation DESC then Capability (Pro > Flash > Flash-Lite)!
   async function fetchLatestGeminiModels(apiKey) {
     const key = String(apiKey || '').trim();
     if (!key) throw new Error('Hãy dán Gemini API Key trước.');
@@ -676,27 +715,41 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
       const mid = String(m.name || '').replace(/^models\//, '').trim();
       const low = mid.toLowerCase();
       if (!mid || !low.startsWith('gemini')) continue;
-      if (['embedding', 'aqa', 'tts', 'imagen', 'veo', 'lyria', 'image', 'audio', 'robotics', 'gemini-1.', 'gemini-2.0'].some((k) => low.includes(k))) continue;
+      if (['embedding', 'aqa', 'tts', 'imagen', 'veo', 'lyria', 'image', 'audio', 'robotics', 'gemini-1.', 'gemini-2.0', 'learnlm', 'gemma'].some((k) => low.includes(k))) continue;
       const disp = String(m.displayName || mid).trim();
-      out.push({ id: mid, label: disp !== mid ? `${mid} (${disp})` : mid });
+      const tierTag = low.includes('pro') ? '★ Pro' : (low.includes('lite') ? 'Nhẹ' : 'Flash');
+      out.push({ id: mid, label: `[${tierTag}] ${mid}${disp !== mid ? ` · ${disp}` : ''}` });
     }
-    const rank = (id) => {
+
+    function parseModelScore(id) {
       const l = id.toLowerCase();
-      if (l.includes('gemini-4') || l.includes('helium')) return 0;
-      if (l.includes('gemini-3.8')) return 1;
-      if (l.includes('gemini-3.6')) return 2;
-      if (l.includes('gemini-3.5')) return 3;
-      if (l.includes('gemini-3.1')) return 4;
-      if (l.includes('gemini-3')) return 5;
-      return 9;
-    };
-    out.sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
+      const verM = l.match(/gemini-(\d+)(?:\.(\d+))?/);
+      const major = verM ? parseInt(verM[1], 10) : 0;
+      const minor = verM && verM[2] ? parseInt(verM[2], 10) : 0;
+      // Capability tier: Pro (3) > Flash (2) > Flash-Lite (1) > Other (0)
+      let tier = 1;
+      if (l.includes('pro') || l.includes('thinking')) tier = 3;
+      else if (l.includes('flash-lite') || l.includes('lite')) tier = 1;
+      else if (l.includes('flash')) tier = 2;
+      // Prefer stable / latest aliases slightly over dated snapshots within same version+tier
+      const isDated = /-\d{2}-\d{2}|-\d{3}$/.test(l) ? 0 : 1;
+      const isPreview = l.includes('preview') || l.includes('exp') ? 0 : 1;
+      return [major, minor, tier, isPreview, isDated];
+    }
+
+    out.sort((a, b) => {
+      const sa = parseModelScore(a.id), sb = parseModelScore(b.id);
+      for (let i = 0; i < sa.length; i++) {
+        if (sb[i] !== sa[i]) return sb[i] - sa[i];
+      }
+      return a.id.localeCompare(b.id);
+    });
     return out;
   }
 
-  // Call Gemini API (NO deprecated temperature param, 300s timeout, attaches Contact Sheet JPEG)
-  async function callGeminiDirectorApi(state, apiKey, modelName, contactSheetDataUrl, onTick = null) {
-    const prompt = buildDirectorPrompt(state, 'ai_chat');
+  // Call Gemini Multimodal API (Contact Sheet JPEG + Optional Real 12kHz Speech Audio + Real Model Fallback!)
+  async function callGeminiDirectorApi(state, apiKey, modelName, contactSheetDataUrl, onTick = null, speechAudioObj = null) {
+    const prompt = buildDirectorPrompt(state, 'ai_chat', 'antigravity', speechAudioObj ? speechAudioObj.audioMapText : '');
     const parts = [];
     if (state.refRoles && state.refRoles.colorImage && state.refRoles.colorImage.dataUrl) {
       const b64c = state.refRoles.colorImage.dataUrl.split(',')[1];
@@ -715,20 +768,28 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
     if (contactSheetDataUrl && contactSheetDataUrl.startsWith('data:image/')) {
       const [meta, b64] = contactSheetDataUrl.split(',');
       const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
-      if (b64) parts.push({ inline_data: { mime_type: mime, data: b64 } });
+      if (b64) {
+        parts.push({ text: '[CONTACT SHEET 3 KHUNG/CLIP]: Quan sát hình ảnh thực tế tại các mốc @Xs.' });
+        parts.push({ inline_data: { mime_type: mime, data: b64 } });
+      }
+    }
+    if (speechAudioObj && speechAudioObj.base64) {
+      parts.push({ text: `[ÂM THANH LỜI THOẠI GỐC (${speechAudioObj.durationSec}s)]: Hãy NGHE KỸ giọng nói thật trong file âm thanh này để cắt bỏ câu nói vấp/nói lại (retake), chọn câu đắt nhất làm Hook 2s đầu và viết phụ đề tiếng Việt chuẩn xác!` });
+      parts.push({ inline_data: { mime_type: speechAudioObj.mimeType || 'audio/wav', data: speechAudioObj.base64 } });
     }
     parts.push({ text: prompt });
 
     const primary = migrateDeprecatedModel(modelName || DEFAULT_GEMINI_MODEL);
-    const fallbackOrder = [primary, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']
-      .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+    const knownFetched = Array.isArray(state.fetchedModelIds) ? state.fetchedModelIds.slice(0, 4) : [];
+    const fallbackOrder = [primary, ...knownFetched, 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
+      .filter((m, idx, arr) => m && !LEGACY_FAKE_MODELS.has(String(m).toLowerCase()) && arr.indexOf(m) === idx);
 
     let lastErr = null;
     for (let i = 0; i < fallbackOrder.length; i++) {
       const model = fallbackOrder[i];
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 120000) : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 140000) : null;
       const t0 = Date.now();
       const hb = typeof onTick === 'function' ? setInterval(() => onTick(model, Math.floor((Date.now() - t0) / 1000)), 1500) : null;
       try {
@@ -755,7 +816,7 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
         if (outText) {
           if (state && state.judge2Pass && EditorLo.SmartWorkflow && typeof EditorLo.SmartWorkflow.buildJudge2PassPrompt === 'function') {
             try {
-              if (typeof onTick === 'function') onTick(model + ' [Soi chéo Vòng 2]', 0);
+              if (typeof onTick === 'function') onTick(model + ' [Soi chéo Judge Vòng 2]', 0);
               const jPrompt = EditorLo.SmartWorkflow.buildJudge2PassPrompt(outText, state.themePackId || 'review');
               const jResp = await fetch(url, {
                 method: 'POST',
@@ -770,13 +831,12 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
                 const jTxt = jData && jData.candidates && jData.candidates[0] && jData.candidates[0].content && jData.candidates[0].content.parts
                   ? jData.candidates[0].content.parts.map((p) => p.text || '').join('\n')
                   : '';
-                if (jTxt && jTxt.includes('"timeline"')) return jTxt;
+                if (jTxt && jTxt.includes('"timeline"')) return { rawJson: jTxt, usedModel: model };
               }
-            } catch (_) { /* Graceful fallback to Pass 1 draft */ }
+            } catch (_) {}
           }
-          return outText;
+          return { rawJson: outText, usedModel: model };
         }
-        lastErr = new Error(`Gemini (${model}) trả về rỗng.`);
       } catch (err) {
         lastErr = err;
         if (i + 1 < fallbackOrder.length) continue;
@@ -786,7 +846,7 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
         if (hb) clearInterval(hb);
       }
     }
-    throw lastErr || new Error('Không gọi được Gemini API.');
+    throw lastErr || new Error('Không nhận được phản hồi từ Gemini API.');
   }
 
   function runSelfQC(state) {

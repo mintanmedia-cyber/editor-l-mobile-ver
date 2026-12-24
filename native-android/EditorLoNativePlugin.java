@@ -29,7 +29,11 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.effect.BitmapOverlay;
 import androidx.media3.effect.OverlayEffect;
+import androidx.media3.effect.Contrast;
+import androidx.media3.effect.HslAdjustment;
 import androidx.media3.effect.Presentation;
+import androidx.media3.effect.RgbAdjustment;
+import androidx.media3.effect.ScaleAndRotateTransformation;
 import androidx.media3.effect.TextureOverlay;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.EditedMediaItem;
@@ -81,6 +85,8 @@ public class EditorLoNativePlugin extends Plugin {
         ret.put("sdkInt", Build.VERSION.SDK_INT);
         ret.put("supports1080p", true);
         ret.put("supportsHdrToneMap", true);
+        ret.put("supportsMotionScan", true);
+        ret.put("supportsColorZoomAudioMix", true);
         call.resolve(ret);
     }
 
@@ -201,6 +207,354 @@ public class EditorLoNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void analyzeClipMotion(PluginCall call) {
+        final String path = call.getString("nativePath", "");
+        final double durIn = call.getDouble("duration", 4.0);
+        final double targetWinSec = call.getDouble("targetWinSec", 3.0);
+
+        if (path == null || path.isEmpty() || !new File(path).exists()) {
+            JSObject fb = new JSObject();
+            fb.put("analyzed", false);
+            fb.put("rejected", false);
+            call.resolve(fb);
+            return;
+        }
+
+        ioExecutor.execute(() -> {
+            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(path);
+                String durStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                double dur = (durStr != null) ? (Long.parseLong(durStr) / 1000.0) : durIn;
+                if (dur < 1.2) {
+                    JSObject fb = new JSObject();
+                    fb.put("analyzed", false);
+                    fb.put("rejected", false);
+                    call.resolve(fb);
+                    return;
+                }
+
+                double scanDur = Math.min(36.0, dur);
+                int maxSamples = 22;
+                double stepSec = Math.max(0.35, scanDur / maxSamples);
+                List<Double> times = new ArrayList<>();
+                for (double t = 0.08; t < scanDur - 0.08 && times.size() < maxSamples; t += stepSec) {
+                    times.add(Math.round(t * 100.0) / 100.0);
+                }
+                if (times.size() < 3) {
+                    JSObject fb = new JSObject();
+                    fb.put("analyzed", false);
+                    fb.put("rejected", false);
+                    call.resolve(fb);
+                    return;
+                }
+
+                final int w = 80, h = 45;
+                List<float[]> lumas = new ArrayList<>();
+                List<Double> validTimes = new ArrayList<>();
+                List<Double> sharpVals = new ArrayList<>();
+                List<Double> brightVals = new ArrayList<>();
+                int[] pixels = new int[w * h];
+                long wallStart = System.currentTimeMillis();
+
+                for (double t : times) {
+                    if (System.currentTimeMillis() - wallStart > 5500L) break;
+                    long timeUs = (long) (t * 1_000_000L);
+                    Bitmap bm = extractExactScaledFrame(mmr, timeUs, w, h);
+                    if (bm == null) continue;
+                    Bitmap argb = bm;
+                    if (bm.getWidth() != w || bm.getHeight() != h) {
+                        argb = Bitmap.createScaledBitmap(bm, w, h, true);
+                        if (argb != bm) bm.recycle();
+                    }
+                    argb.getPixels(pixels, 0, w, 0, 0, w, h);
+                    argb.recycle();
+
+                    float[] gray = new float[w * h];
+                    double sumBr = 0.0;
+                    for (int i = 0; i < pixels.length; i++) {
+                        int c = pixels[i];
+                        int r = (c >> 16) & 0xFF;
+                        int g = (c >> 8) & 0xFF;
+                        int b = c & 0xFF;
+                        float l = 0.299f * r + 0.587f * g + 0.114f * b;
+                        gray[i] = l;
+                        sumBr += l;
+                    }
+                    brightVals.add(sumBr / (w * h));
+
+                    double gradSum = 0.0;
+                    for (int y = 1; y < h - 1; y++) {
+                        int row = y * w;
+                        for (int x = 1; x < w - 1; x++) {
+                            int idx = row + x;
+                            gradSum += Math.abs(gray[idx + 1] - gray[idx - 1]) + Math.abs(gray[idx + w] - gray[idx - w]);
+                        }
+                    }
+                    sharpVals.add(gradSum / ((w - 2) * (h - 2)));
+                    lumas.add(gray);
+                    validTimes.add(t);
+                }
+
+                int n = lumas.size();
+                if (n < 3) {
+                    JSObject fb = new JSObject();
+                    fb.put("analyzed", false);
+                    fb.put("rejected", false);
+                    call.resolve(fb);
+                    return;
+                }
+
+                double[] borderRates = new double[n];
+                double[] totalRates = new double[n];
+                int y1 = (int) (h * 0.2), y2 = (int) (h * 0.8);
+                int x1 = (int) (w * 0.2), x2 = (int) (w * 0.8);
+
+                for (int i = 1; i < n; i++) {
+                    float[] a = lumas.get(i - 1);
+                    float[] b = lumas.get(i);
+                    double tot = 0.0, cen = 0.0;
+                    int cenCnt = 0;
+                    for (int y = 0; y < h; y++) {
+                        int row = y * w;
+                        for (int x = 0; x < w; x++) {
+                            double d = Math.abs(b[row + x] - a[row + x]) / 255.0;
+                            tot += d;
+                            if (y >= y1 && y < y2 && x >= x1 && x < x2) { cen += d; cenCnt++; }
+                        }
+                    }
+                    double dt = Math.max(0.25, validTimes.get(i) - validTimes.get(i - 1));
+                    double normFactor = 0.40 / dt; // normalize diff to a 0.40s step!
+                    double totMean = (tot / (w * h)) * Math.min(1.4, normFactor);
+                    double cenMean = (cen / Math.max(1, cenCnt)) * Math.min(1.4, normFactor);
+                    double borMean = Math.max(0.0, (totMean - cenMean * 0.36) / 0.64);
+                    totalRates[i] = totMean;
+                    borderRates[i] = borMean;
+                }
+                totalRates[0] = totalRates[1];
+                borderRates[0] = borderRates[1];
+
+                double[] jerks = new double[n];
+                for (int i = 1; i < n; i++) jerks[i] = Math.abs(borderRates[i] - borderRates[i - 1]);
+                jerks[0] = jerks[1];
+
+                List<Double> sortedSharp = new ArrayList<>(sharpVals);
+                Collections.sort(sortedSharp);
+                double medSharp = sortedSharp.get(sortedSharp.size() / 2);
+                if (medSharp < 1.0) medSharp = 12.0;
+                double sharpFailThresh = Math.max(3.8, medSharp * 0.40);
+
+                double[] frameScores = new double[n];
+                boolean[] frameFailed = new boolean[n];
+                String[] frameReasons = new String[n];
+                int failTotal = 0;
+                double scoreSumAll = 0.0;
+
+                for (int i = 0; i < n; i++) {
+                    double sh = sharpVals.get(i);
+                    double br = brightVals.get(i);
+                    double sharpPts = Math.min(35.0, (sh / Math.max(18.0, medSharp * 1.15)) * 35.0);
+                    double shakePen = Math.min(1.0, Math.max(totalRates[i], borderRates[i] * 1.2) / 0.125);
+                    double jerkPen = Math.min(1.0, jerks[i] / 0.065);
+                    double smoothPts = Math.max(0.0, 34.0 * (1.0 - shakePen)) + Math.max(0.0, 16.0 * (1.0 - jerkPen));
+                    double expPts = (br >= 60 && br <= 210) ? 15.0 : Math.max(0.0, 15.0 - (Math.min(Math.abs(br - 60), Math.abs(br - 210)) / 65.0) * 15.0);
+
+                    boolean fail = false;
+                    StringBuilder rsn = new StringBuilder();
+                    if (borderRates[i] > 0.095 || totalRates[i] > 0.115) { fail = true; rsn.append("giật"); }
+                    if (jerks[i] > 0.052) { fail = true; if (rsn.length() > 0) rsn.append("+"); rsn.append("rung lắc"); }
+                    if (sh < sharpFailThresh) { fail = true; if (rsn.length() > 0) rsn.append("+"); rsn.append("mờ"); }
+                    if (br < 20 || br > 246) { fail = true; if (rsn.length() > 0) rsn.append("+"); rsn.append("tối/cháy"); }
+
+                    double sc = sharpPts + smoothPts + expPts;
+                    if (fail) { sc *= 0.30; failTotal++; }
+                    frameScores[i] = sc;
+                    frameFailed[i] = fail;
+                    frameReasons[i] = rsn.toString();
+                    scoreSumAll += sc;
+                }
+
+                // Build failZones
+                JSArray failZones = new JSArray();
+                int fStart = -1;
+                StringBuilder fRsn = new StringBuilder();
+                for (int i = 0; i <= n; i++) {
+                    boolean bad = (i < n) && frameFailed[i];
+                    if (bad) {
+                        if (fStart == -1) { fStart = i; fRsn.setLength(0); }
+                        if (!frameReasons[i].isEmpty() && fRsn.indexOf(frameReasons[i]) < 0) {
+                            if (fRsn.length() > 0) fRsn.append(",");
+                            fRsn.append(frameReasons[i]);
+                        }
+                    } else if (fStart != -1) {
+                        double z0 = Math.max(0.0, Math.round((validTimes.get(fStart) - stepSec / 2.0) * 100.0) / 100.0);
+                        double z1 = Math.min(dur, Math.round((validTimes.get(i - 1) + stepSec / 2.0) * 100.0) / 100.0);
+                        if (z1 - z0 >= 0.30) {
+                            JSObject fz = new JSObject();
+                            fz.put("start", z0);
+                            fz.put("end", z1);
+                            fz.put("reason", fRsn.length() > 0 ? fRsn.toString() : "giật");
+                            failZones.put(fz);
+                        }
+                        fStart = -1;
+                    }
+                }
+
+                // Sliding continuous clean window search
+                double winSec = Math.min(scanDur, Math.max(1.4, targetWinSec));
+                List<double[]> cands = new ArrayList<>(); // [start, end, score, failRatio]
+                for (int i = 0; i < n; i++) {
+                    double wIn = validTimes.get(i);
+                    double wOut = Math.min(dur, wIn + winSec);
+                    if (wOut - wIn < Math.min(dur, 1.1)) continue;
+                    double minS = 100.0, sumS = 0.0;
+                    int cnt = 0, fails = 0;
+                    for (int k = i; k < n && validTimes.get(k) <= wOut; k++) {
+                        double s = frameScores[k];
+                        if (s < minS) minS = s;
+                        sumS += s; cnt++;
+                        if (frameFailed[k]) fails++;
+                    }
+                    if (cnt == 0) continue;
+                    double fRatio = (double) fails / cnt;
+                    double sc = 0.50 * minS + 0.50 * (sumS / cnt) - fRatio * 48.0;
+                    if (dur >= 4.0) {
+                        if (wIn < 0.55) sc -= 8.0;
+                        if (dur - wOut < 0.35) sc -= 5.0;
+                    }
+                    double relPos = (wIn + wOut) / (2.0 * Math.max(1.0, scanDur));
+                    if (relPos >= 0.25 && relPos <= 0.90) sc += (relPos - 0.25) * 6.0;
+                    cands.add(new double[]{wIn, wOut, Math.max(0.0, sc), fRatio});
+                }
+                cands.sort((a, b) -> Double.compare(b[2], a[2]));
+
+                JSArray cleanWindows = new JSArray();
+                List<double[]> keptCands = new ArrayList<>();
+                for (double[] c : cands) {
+                    if (keptCands.size() >= 3) break;
+                    // Strictly reject shaky windows (failRatio >= 0.35 or score < 44)!
+                    if (c[3] >= 0.35 || c[2] < 44.0) continue;
+                    boolean overlap = false;
+                    for (double[] ex : keptCands) {
+                        if (!(c[1] <= ex[0] + 0.45 || c[0] >= ex[1] - 0.45)) { overlap = true; break; }
+                    }
+                    if (overlap) continue;
+                    keptCands.add(c);
+                    JSObject cw = new JSObject();
+                    cw.put("start", Math.round(c[0] * 100.0) / 100.0);
+                    cw.put("end", Math.round(c[1] * 100.0) / 100.0);
+                    cw.put("score", Math.round(c[2] * 10.0) / 10.0);
+                    cw.put("failRatio", Math.round(c[3] * 100.0) / 100.0);
+                    cleanWindows.put(cw);
+                }
+
+                double shakyRatio = (double) failTotal / Math.max(1, n);
+                double avgScore = scoreSumAll / Math.max(1, n);
+                boolean rejected = (shakyRatio >= 0.62) || (keptCands.isEmpty());
+
+                JSObject bestWin = new JSObject();
+                if (!keptCands.isEmpty()) {
+                    double[] b0 = keptCands.get(0);
+                    double bEnd = b0[1];
+                    for (int k = 0; k < n; k++) {
+                        if (validTimes.get(k) > bEnd && validTimes.get(k) - b0[0] <= 5.0) {
+                            if (!frameFailed[k] && frameScores[k] >= 58.0) bEnd = Math.min(dur, validTimes.get(k) + stepSec / 2.0);
+                            else break;
+                        }
+                    }
+                    bestWin.put("start", Math.round(b0[0] * 100.0) / 100.0);
+                    bestWin.put("end", Math.round(bEnd * 100.0) / 100.0);
+                    bestWin.put("score", Math.round(b0[2] * 10.0) / 10.0);
+                } else if (!cands.isEmpty()) {
+                    double[] b0 = cands.get(0);
+                    bestWin.put("start", Math.round(b0[0] * 100.0) / 100.0);
+                    bestWin.put("end", Math.round(b0[1] * 100.0) / 100.0);
+                    bestWin.put("score", Math.round(b0[2] * 10.0) / 10.0);
+                } else {
+                    bestWin.put("start", 0.0);
+                    bestWin.put("end", Math.min(dur, targetWinSec));
+                    bestWin.put("score", 30.0);
+                }
+
+                JSObject out = new JSObject();
+                out.put("analyzed", true);
+                out.put("engine", "Android Hardware MediaMetadataRetriever");
+                out.put("avgScore", Math.round(avgScore * 10.0) / 10.0);
+                out.put("shakyRatio", Math.round(shakyRatio * 100.0) / 100.0);
+                out.put("rejected", rejected);
+                out.put("rejectReason", rejected ? ("Rung giật " + Math.round(shakyRatio * 100) + "% khung hình") : "");
+                out.put("bestWindow", bestWin);
+                out.put("cleanWindows", cleanWindows);
+                out.put("failZones", failZones);
+                call.resolve(out);
+            } catch (Exception e) {
+                JSObject fb = new JSObject();
+                fb.put("analyzed", false);
+                fb.put("rejected", false);
+                fb.put("error", e.getMessage());
+                call.resolve(fb);
+            } finally {
+                try { mmr.release(); } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    @PluginMethod
+    public void saveAndShareImage(PluginCall call) {
+        final String dataUrl = call.getString("dataUrl", "");
+        final String fileName = call.getString("fileName", "EditorLo_ContactSheet.jpg");
+        final String title = call.getString("title", "Ảnh Contact Sheet cho Antigravity");
+        if (dataUrl == null || !dataUrl.contains(",")) {
+            call.reject("Thiếu dữ liệu ảnh Contact Sheet.");
+            return;
+        }
+        ioExecutor.execute(() -> {
+            try {
+                String b64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                String galleryUriStr = "";
+
+                // Save straight into Pictures/EditorLo so user can pick it in Antigravity / Gallery anytime!
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContext().getContentResolver();
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                    cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                    cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/EditorLo");
+                    cv.put(MediaStore.Images.Media.IS_PENDING, 1);
+                    Uri imgUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                    if (imgUri != null) {
+                        try (OutputStream os = resolver.openOutputStream(imgUri)) {
+                            if (os != null) os.write(bytes);
+                        }
+                        cv.clear();
+                        cv.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        resolver.update(imgUri, cv, null, null);
+                        galleryUriStr = imgUri.toString();
+
+                        // Also pop Android Share Sheet cleanly so user can send directly to Antigravity / Chat!
+                        Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                        sendIntent.setType("image/jpeg");
+                        sendIntent.putExtra(Intent.EXTRA_STREAM, imgUri);
+                        sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        Intent chooser = Intent.createChooser(sendIntent, title);
+                        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(chooser);
+                    }
+                }
+
+                JSObject res = new JSObject();
+                res.put("ok", true);
+                res.put("fileName", fileName);
+                res.put("galleryUri", galleryUriStr);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("Lỗi lưu ảnh Contact Sheet: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
     public void buildContactSheet(PluginCall call) {
         JSArray pathsArr = call.getArray("clips");
         if (pathsArr == null || pathsArr.length() == 0) {
@@ -293,6 +647,35 @@ public class EditorLoNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void writeTempAudioBase64(PluginCall call) {
+        final String b64 = call.getString("base64", "");
+        final String fileName = call.getString("fileName", "master_bgm_sfx.wav")
+                .replaceAll("[^a-zA-Z0-9_\\.\\-]+", "_");
+        if (b64 == null || b64.isEmpty()) {
+            call.reject("Thiếu dữ liệu âm thanh base64.");
+            return;
+        }
+        ioExecutor.execute(() -> {
+            try {
+                File dir = new File(getContext().getCacheDir(), "editorlo_audio");
+                if (!dir.exists()) dir.mkdirs();
+                File outFile = new File(dir, fileName);
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                }
+                JSObject res = new JSObject();
+                res.put("ok", true);
+                res.put("nativePath", outFile.getAbsolutePath());
+                res.put("size", outFile.length());
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("Lỗi ghi file âm thanh tạm: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
     public void exportTimeline(PluginCall call) {
         JSArray scenesArr = call.getArray("scenes");
         if (scenesArr == null || scenesArr.length() == 0) {
@@ -305,6 +688,16 @@ public class EditorLoNativePlugin extends Plugin {
         final int outW = call.getInt("width", 1080);
         final int outH = call.getInt("height", 1920);
         final boolean burnSubtitles = Boolean.TRUE.equals(call.getBoolean("burnSubtitles", true));
+        final boolean muteAllAudio = Boolean.TRUE.equals(call.getBoolean("muteAllAudio", false));
+        final String bgmSfxPath = call.getString("bgmSfxPath", "");
+        final JSObject colorObj = call.getObject("color", null);
+        final float gradeContrast = colorObj != null ? (float) colorObj.optDouble("contrast", 0.0) : 0.0f;
+        final float gradeLightness = colorObj != null ? (float) colorObj.optDouble("lightness", 0.0) : 0.0f;
+        final float gradeSaturation = colorObj != null ? (float) colorObj.optDouble("saturation", 0.0) : 0.0f;
+        final float gradeRed = colorObj != null ? (float) colorObj.optDouble("redScale", 1.0) : 1.0f;
+        final float gradeGreen = colorObj != null ? (float) colorObj.optDouble("greenScale", 1.0) : 1.0f;
+        final float gradeBlue = colorObj != null ? (float) colorObj.optDouble("blueScale", 1.0) : 1.0f;
+        long totalVideoMs = 0L;
 
         final List<EditedMediaItem> editedItems = new ArrayList<>();
         final List<Bitmap> overlayBitmaps = new ArrayList<>();
@@ -324,7 +717,7 @@ public class EditorLoNativePlugin extends Plugin {
                 long endMs = Math.min(maxMs, startMs + durMs);
                 if (endMs <= startMs + 200L) endMs = startMs + Math.max(300L, durMs);
 
-                boolean mute = sc.optBoolean("mute", false);
+                boolean mute = muteAllAudio || sc.optBoolean("mute", false);
                 String subtitle = burnSubtitles ? sc.optString("subtitle", "").trim() : "";
                 String textRole = sc.optString("textRole", "emphasis_caption");
 
@@ -338,9 +731,38 @@ public class EditorLoNativePlugin extends Plugin {
                     );
                 }
 
+                totalVideoMs += Math.max(300L, endMs - startMs);
+                float sceneZoom = (float) Math.max(1.0, Math.min(1.18, sc.optDouble("zoom", 1.0)));
+
                 List<Effect> videoEffects = new ArrayList<>();
                 videoEffects.add(Presentation.createForWidthAndHeight(
                         outW, outH, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+
+                // v3.2 GPU Punch-In / Dynamic Framing Zoom
+                if (sceneZoom > 1.005f) {
+                    videoEffects.add(new ScaleAndRotateTransformation.Builder()
+                            .setScale(sceneZoom, sceneZoom)
+                            .build());
+                }
+
+                // v3.2 GPU Film Color Grade (Contrast + HSL Lightness/Saturation + RGB Tint)
+                if (Math.abs(gradeContrast) > 0.01f) {
+                    float cClamped = Math.max(-0.8f, Math.min(0.8f, gradeContrast));
+                    videoEffects.add(new Contrast(cClamped));
+                }
+                if (Math.abs(gradeLightness) > 0.5f || Math.abs(gradeSaturation) > 0.5f) {
+                    videoEffects.add(new HslAdjustment.Builder()
+                            .adjustLightness(Math.max(-80f, Math.min(80f, gradeLightness)))
+                            .adjustSaturation(Math.max(-85f, Math.min(85f, gradeSaturation)))
+                            .build());
+                }
+                if (Math.abs(gradeRed - 1.0f) > 0.01f || Math.abs(gradeGreen - 1.0f) > 0.01f || Math.abs(gradeBlue - 1.0f) > 0.01f) {
+                    videoEffects.add(new RgbAdjustment.Builder()
+                            .setRedScale(Math.max(0.5f, Math.min(1.5f, gradeRed)))
+                            .setGreenScale(Math.max(0.5f, Math.min(1.5f, gradeGreen)))
+                            .setBlueScale(Math.max(0.5f, Math.min(1.5f, gradeBlue)))
+                            .build());
+                }
 
                 if (!subtitle.isEmpty()) {
                     Bitmap subBmp = renderSubtitleOverlayBitmap(outW / 2, outH / 2, subtitle, textRole, outW < outH);
@@ -381,12 +803,35 @@ public class EditorLoNativePlugin extends Plugin {
         final File outFile = new File(outDir, fileName);
         if (outFile.exists()) outFile.delete();
 
+        final long finalTotalVideoMs = totalVideoMs;
         // Media3 Transformer MUST run on the Main Thread Looper!
         mainHandler.post(() -> {
             try {
                 cancelActiveInternal();
-                EditedMediaItemSequence sequence = new EditedMediaItemSequence(editedItems);
-                Composition composition = new Composition.Builder(Collections.singletonList(sequence))
+                List<EditedMediaItemSequence> sequences = new ArrayList<>();
+                sequences.add(new EditedMediaItemSequence(editedItems));
+
+                // v3.2 Parallel Master Audio Track (Auto-Ducked BGM + Peak-Aligned SFX mixed cleanly in hardware!)
+                if (bgmSfxPath != null && !bgmSfxPath.isEmpty()) {
+                    File bgmFile = new File(bgmSfxPath);
+                    if (bgmFile.exists() && bgmFile.length() > 100L) {
+                        MediaItem.Builder amiB = new MediaItem.Builder().setUri(Uri.fromFile(bgmFile));
+                        if (finalTotalVideoMs > 400L) {
+                            amiB.setClippingConfiguration(
+                                    new MediaItem.ClippingConfiguration.Builder()
+                                            .setStartPositionMs(0L)
+                                            .setEndPositionMs(finalTotalVideoMs)
+                                            .build()
+                            );
+                        }
+                        EditedMediaItem bgmItem = new EditedMediaItem.Builder(amiB.build())
+                                .setRemoveVideo(true)
+                                .build();
+                        sequences.add(new EditedMediaItemSequence(Collections.singletonList(bgmItem)));
+                    }
+                }
+
+                Composition composition = new Composition.Builder(sequences)
                         .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
                         .build();
 
@@ -649,6 +1094,25 @@ public class EditorLoNativePlugin extends Plugin {
             byte[] buf = new byte[131072];
             int len;
             while ((len = is.read(buf)) > 0) os.write(buf, 0, len);
+        }
+    }
+
+    private Bitmap extractExactScaledFrame(MediaMetadataRetriever mmr, long timeUs, int reqW, int reqH) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                Bitmap b = mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, reqW, reqH);
+                if (b != null) return b;
+                Bitmap bs = mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, reqW, reqH);
+                if (bs != null) return bs;
+            }
+            Bitmap full = mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST);
+            if (full == null) full = mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (full == null) return null;
+            Bitmap scaled = Bitmap.createScaledBitmap(full, reqW, reqH, true);
+            if (scaled != full) full.recycle();
+            return scaled;
+        } catch (Exception e) {
+            return null;
         }
     }
 

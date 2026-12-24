@@ -89,7 +89,8 @@ NHIỆM VỤ:
 }`;
 
     const primary = EditorLo.DirectorEngine.migrateDeprecatedModel(state.geminiModel || EditorLo.DirectorEngine.DEFAULT_GEMINI_MODEL);
-    const models = [primary, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+    const fetched = Array.isArray(state.fetchedModelIds) ? state.fetchedModelIds.slice(0, 3) : [];
+    const models = [primary, ...fetched, 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
     let lastErr = null;
 
     for (let i = 0; i < models.length; i++) {

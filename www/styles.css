@@ -263,3 +263,19 @@ details.adv-box summary::-webkit-details-marker { display: none; }
   z-index: 90; transition: all 0.2s ease; max-width: 90vw; text-align: center;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* v3.2 Reorder Controls, Feature Pills & Saved Projects */
+.scene-acts { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+.mini-act {
+  width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+}
+.mini-act:active { transform: scale(0.94); }
+.feat-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.feat-tag { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--border); }
+.feat-tag.on { background: var(--emerald-soft); color: var(--emerald); border-color: rgba(16,185,129,0.35); }
+.proj-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 11px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+}

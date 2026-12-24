@@ -80,6 +80,25 @@
       } catch (_) { return ''; }
     },
 
+    async analyzeClipMotionNative(nativePath, duration, targetWinSec = 3.0) {
+      const plug = getNativePlugin();
+      if (!plug || typeof plug.analyzeClipMotion !== 'function') return null;
+      try {
+        return await plug.analyzeClipMotion({ nativePath, duration, targetWinSec });
+      } catch (_) { return null; }
+    },
+
+    async writeTempAudioBlob(wavBlob, fileName = 'master_bgm_sfx.wav') {
+      const plug = getNativePlugin();
+      if (!plug || typeof plug.writeTempAudioBase64 !== 'function' || !wavBlob) return '';
+      try {
+        const ab = await wavBlob.arrayBuffer();
+        const b64 = uint8ToBase64(new Uint8Array(ab));
+        const r = await plug.writeTempAudioBase64({ base64: b64, fileName });
+        return (r && r.ok && r.nativePath) ? r.nativePath : '';
+      } catch (_) { return ''; }
+    },
+
     async exportNativeMedia3(payload, onProgress) {
       const plug = getNativePlugin();
       if (!plug || typeof plug.exportTimeline !== 'function') {
@@ -201,11 +220,16 @@
 
     async shareImageDataUrl(fileName, dataUrl) {
       try {
+        const plug = getNativePlugin();
+        if (plug && typeof plug.saveAndShareImage === 'function') {
+          const r = await plug.saveAndShareImage({ dataUrl, fileName, title: 'Ảnh Contact Sheet cho Antigravity' });
+          if (r && r.ok) return r;
+        }
         const [meta, b64] = dataUrl.split(',');
         const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
         const bin = atob(b64), arr = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-        return await this.saveOrShareBlob(fileName, new Blob([arr], { type: mime }), fileName, '');
+        return await this.saveOrShareBlob(fileName, new Blob([arr], { type: mime }), fileName, 'Đính kèm ảnh Contact Sheet này cùng lệnh vào Antigravity!');
       } catch (_) { return { ok: false }; }
     }
   };

@@ -97,7 +97,7 @@
         if (!sil) activeCount++;
       }
       const speechRatio = activeCount / Math.max(1, numWin);
-      const hasSpeech = speechPeak > -32 && dynamicRange >= 6.0 && speechRatio >= 0.10;
+      const hasSpeech = totalSec >= 2.2 && speechPeak > -28 && dynamicRange >= 8.5 && speechRatio >= 0.14 && speechRatio <= 0.86;
       const targetBins = 160, peaks = [], binSize = Math.max(1, Math.floor(numWin / targetBins));
       for (let b = 0; b < targetBins; b++) {
         const start = b * binSize, end = Math.min(numWin, start + binSize);
@@ -373,9 +373,181 @@
     return { wavBlob: new Blob([encodeWavPCM16(out, sr)], { type: 'audio/wav' }), placed };
   }
 
+
+  // v3.2 Multimodal Hearing: Pack compact 12kHz mono WAV of speech-bearing clips so Gemini HEARS actual Vietnamese speech!
+  async function extractSpeechAudioForGemini(mediaList, speechMap, maxTotalSec = 75) {
+    const targetSr = 12000;
+    const chunks = [];
+    const mapLines = [];
+    let cursorSec = 0;
+
+    let ctx = null;
+    try {
+      ctx = await ensureAudioContext();
+    } catch (_) { return null; }
+
+    for (let i = 0; i < (mediaList || []).length; i++) {
+      if (cursorSec >= maxTotalSec) break;
+      const m = mediaList[i];
+      if (!m || m.type !== 'video' || m.playable === false || m.excluded) continue;
+      if (!m.fileObj && !m.objectUrl) continue;
+      if (m.fileObj && m.fileObj.size > 150 * 1024 * 1024) continue;
+      try {
+        let dec = m._decodedAudioBuffer || null;
+        if (!dec) {
+          const ab = m.fileObj ? await m.fileObj.arrayBuffer() : await (await fetch(m.objectUrl)).arrayBuffer();
+          dec = await ctx.decodeAudioData(ab.slice(0));
+          m._decodedAudioBuffer = dec;
+        }
+        const availSec = Math.min(dec.duration || m.duration || 0, Math.max(0, maxTotalSec - cursorSec));
+        if (availSec < 0.8) continue;
+        const srcSr = dec.sampleRate || 44100;
+        const ch0 = dec.getChannelData(0);
+        const ratio = srcSr / targetSr;
+        const outN = Math.floor(availSec * targetSr);
+        const resampled = new Float32Array(outN);
+        for (let j = 0; j < outN; j++) {
+          const idx = Math.min(ch0.length - 1, Math.floor(j * ratio));
+          resampled[j] = ch0[idx];
+        }
+        // Check if non-silent
+        let peak = 0;
+        for (let j = 0; j < outN; j += 12) { const a = Math.abs(resampled[j]); if (a > peak) peak = a; }
+        if (peak < 0.008) continue;
+
+        const segStart = cursorSec;
+        const segEnd = Number((cursorSec + availSec).toFixed(2));
+        mapLines.push(`  - Trong file audio đính kèm, đoạn [${segStart.toFixed(1)}s -> ${segEnd.toFixed(1)}s] là giọng nói của Clip "${m.name}" (tương ứng 0.0s -> ${availSec.toFixed(1)}s của file gốc).`);
+        chunks.push(resampled);
+        // 0.35s clean silence separator between clips
+        chunks.push(new Float32Array(Math.floor(0.35 * targetSr)));
+        cursorSec = segEnd + 0.35;
+      } catch (_) {}
+    }
+
+    if (!chunks.length) return null;
+    const totalLen = chunks.reduce((s, a) => s + a.length, 0);
+    const merged = new Float32Array(totalLen);
+    let pos = 0;
+    for (const c of chunks) { merged.set(c, pos); pos += c.length; }
+    const wavBytes = encodeWavPCM16(merged, targetSr);
+
+    // Base64 encode cleanly in chunks
+    let binary = '';
+    const step = 0x8000;
+    for (let i = 0; i < wavBytes.length; i += step) {
+      binary += String.fromCharCode.apply(null, wavBytes.subarray(i, i + step));
+    }
+    return {
+      base64: btoa(binary),
+      mimeType: 'audio/wav',
+      durationSec: Number(cursorSec.toFixed(1)),
+      audioMapText: mapLines.join('\n')
+    };
+  }
+
+  // v3.2 Master Audio Track Mixer for Media3 Hardware Export (Auto-Ducked BGM + Peak-Aligned SFX + Soft Limiter!)
+  async function buildMasterBgmSfxWav(scenes, totalDurSec, state) {
+    const wantBgm = Boolean(state.bgmFile || state.enableBgm);
+    const wantSfx = state.sfxMode !== 'none' && state.enableSfx && (scenes || []).some((s) => s.sfx && s.sfx !== 'none');
+    if (!wantBgm && !wantSfx) return null;
+
+    const sr = 22050;
+    const dur = Math.max(1.5, Math.min(300, Number(totalDurSec) || 10));
+    const totalLen = Math.floor(dur * sr);
+    const out = new Float32Array(totalLen);
+    const bgmVol = Math.max(0.05, Math.min(0.85, state.bgmVolume != null ? Number(state.bgmVolume) : 0.32));
+    const autoDuck = state.bgmAutoDuck !== false && !state.muteOriginalAudio;
+
+    // 1. Mix BGM (either user's real MP3/WAV file OR synthesized ambient flow BGM)
+    if (wantBgm) {
+      let bgmMono = null;
+      let bgmSr = sr;
+      if (state.bgmFile) {
+        try {
+          const ctx = await ensureAudioContext();
+          const ab = await state.bgmFile.arrayBuffer();
+          const dec = await ctx.decodeAudioData(ab.slice(0));
+          bgmSr = dec.sampleRate || 44100;
+          const c0 = dec.getChannelData(0);
+          bgmMono = new Float32Array(c0.length);
+          if (dec.numberOfChannels > 1) {
+            const c1 = dec.getChannelData(1);
+            for (let i = 0; i < c0.length; i++) bgmMono[i] = 0.5 * (c0[i] + c1[i]);
+          } else {
+            bgmMono.set(c0);
+          }
+        } catch (_) { bgmMono = null; }
+      }
+
+      if (bgmMono && bgmMono.length > 1000) {
+        const ratio = bgmSr / sr;
+        for (let i = 0; i < totalLen; i++) {
+          const t = i / sr;
+          const srcI = Math.floor(i * ratio) % bgmMono.length;
+          // Auto-duck BGM smoothly to 28% volume when an unmuted speech A-Roll scene is active
+          let duck = 1.0;
+          if (autoDuck) {
+            const activeSc = (scenes || []).find((sc) => t >= sc.start && t < sc.start + sc.duration);
+            if (activeSc && !activeSc.mute && activeSc.track !== 'b_roll') duck = 0.28;
+          }
+          // Smooth 0.35s fade-in and 0.8s fade-out at ends
+          const env = Math.min(1, t / 0.35, Math.max(0, (dur - t) / 0.8));
+          out[i] += bgmMono[srcI] * bgmVol * duck * env;
+        }
+      } else if (state.enableBgm) {
+        const pack = EditorLo.ThemePacks ? EditorLo.ThemePacks.getPack(state.themePackId === 'auto' ? 'salon' : state.themePackId) : { bgmStyle: 'tech' };
+        const flow = synthesizeFlowBgm(scenes, dur, pack.bgmStyle || 'tech', autoDuck);
+        if (flow && flow.samples) {
+          const lim = Math.min(totalLen, flow.samples.length);
+          for (let i = 0; i < lim; i++) out[i] += flow.samples[i] * (bgmVol * 1.45);
+        }
+      }
+    }
+
+    // 2. Layer Peak-Aligned SFX with anti-repetition & edge fades
+    let sfxPlaced = 0;
+    if (wantSfx) {
+      const used = {};
+      const peakOn = state.sfxPeakAlign !== false;
+      for (const sc of (scenes || [])) {
+        if (!sc.sfx || sc.sfx === 'none') continue;
+        const res = resolveMobileSfxSample(sc.sfx, state.personalSfx, used, sr);
+        if (!res || !res.samples || !res.samples.length) continue;
+        const ratio = res.sampleRate / sr;
+        const outLen = Math.max(1, Math.floor(res.samples.length / ratio));
+        const leadSec = peakOn ? Math.min(res.peakSec || 0, 0.72) : 0;
+        const startSec = Math.max(0, (Number(sc.start) || 0) - leadSec);
+        const startIdx = Math.floor(startSec * sr);
+        const gain = 0.44;
+        for (let j = 0; j < outLen; j++) {
+          const dstI = startIdx + j;
+          if (dstI < 0 || dstI >= totalLen) continue;
+          const srcI = Math.min(res.samples.length - 1, Math.floor(j * ratio));
+          const fade = Math.min(1, j / 24, (outLen - 1 - j) / 80);
+          out[dstI] += res.samples[srcI] * fade * gain;
+        }
+        sfxPlaced++;
+      }
+    }
+
+    // 3. Smooth tanh soft limiter prevents clipping when BGM + SFX overlap
+    for (let i = 0; i < totalLen; i++) {
+      const v = out[i];
+      if (Math.abs(v) > 0.88) out[i] = Math.sign(v) * (0.88 + 0.09 * Math.tanh((Math.abs(v) - 0.88) / 0.09));
+    }
+
+    return {
+      wavBlob: new Blob([encodeWavPCM16(out, sr)], { type: 'audio/wav' }),
+      hasBgm: wantBgm,
+      sfxPlaced
+    };
+  }
+
   EditorLo.AudioEngine = {
     SFX_CATALOG, ensureAudioContext, applyEdgeFades30ms, encodeWavPCM16,
     analyzeMediaAudio, synthesizeSfxSamples, previewSfx, synthesizeFlowBgm,
-    measurePeakSec, importPersonalSfxFiles, resolveMobileSfxSample, mixMobileSfxStemWav
+    measurePeakSec, importPersonalSfxFiles, resolveMobileSfxSample, mixMobileSfxStemWav,
+    extractSpeechAudioForGemini, buildMasterBgmSfxWav
   };
 })(window);

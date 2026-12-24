@@ -1,6 +1,6 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.0",
   "released": "2026-12-24",
-  "build": "20261224-v3.1.0",
-  "notes": "Editor Lo Mobile v3.1 (Hướng A+B): Thiết kế lại siêu gọn 3 tab (Dựng · Xem & Sửa · Công cụ), bỏ 60% nút thừa; Tích hợp lõi xuất phần cứng AndroidX Media3 Transformer 1080p H.264 MP4 (tự đọc & tone-map HEVC 10-bit/HDR, lưu thẳng Thư viện Movies/EditorLo, 1 chạm gửi CapCut) + nâng cấp bộ xuất Web 1080p."
+  "build": "20261224-v3.2.0",
+  "notes": "Editor Lo Mobile v3.2: (1) Sửa chọn đúng model Gemini thật mới nhất (Pro > Flash > Flash-Lite) + gửi kèm audio 12kHz cho AI nghe thoại thật để cắt nói vấp & đặt Hook; (2) Bỏ tab Công cụ lạc loài — đưa Nhạc/Beat-Sync/SFX/Màu vào thẳng luồng Dựng & Sửa, đổi tab 3 thành Dự án & PC Remote; (3) Nâng cấp lõi xuất phần cứng Media3 1080p có đủ Nhạc nền Auto-Duck + SFX canh đỉnh + Màu phim GPU + Zoom nhịp + đổi thứ tự cảnh."
 }

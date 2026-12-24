@@ -1,4 +1,4 @@
-# Editor Lỏ v3.1 Mobile: Minimal 3-Tab UI & AndroidX Media3 Hardware 1080p Exporter (PWA, Android APK & iOS IPA)
+# Editor Lỏ v3.2 Mobile: Real Speech AI Listening, Streamlined 3-Tab Flow & Full GPU Media3 1080p Exporter
 
 [English](#english) | [Tiếng Việt](#tiếng-việt)
 
@@ -6,38 +6,42 @@
 
 ## English
 
-### Two Major Breakthroughs in v3.1 Mobile (Track A+B)
-1. **Track B: Ground-Up Output Quality Upgrade (`native-android/EditorLoNativePlugin.java`):**
-   - Integrates the official **AndroidX Media3 Transformer 1.4.1** hardware engine directly inside the Android APK (automatically injected during GitHub Actions build via `scripts/inject_android_native.mjs`, adding only ~3MB without Maven FFmpegKit failures).
-   - **Reads all phone & camera video formats reliably** (including **HEVC 10-bit, Dolby Vision HDR, 4K60**) via hardware `MediaMetadataRetriever`, eliminating `EL` placeholder / `00:10.0` errors.
-   - **Exports Full HD 1080p MP4 (H.264 + AAC)** using hardware GPU/MediaCodec, **auto Tone-Maps HDR -> SDR** so colors never wash out, burns sharp Vietnamese anti-fade subtitles, **saves straight to Gallery (`Movies/EditorLo/`)**, and opens the 1-tap Share sheet to **CapCut Mobile** (no Base64 RAM crashes or WebView flicker).
-   - **PWA / iOS Web Exporter** also upgraded with a **1080p Full HD (`9.6 Mbps`)** zero-flicker export option.
-2. **Track A: Streamlined Minimal 3-Tab UI (60% Clutter Removed, Light / Dark Mode):**
-   - **Single compact 50px header:** Logo + export engine badge (`Media3 1080p` / `Web HD`) + Settings + `Export MP4`.
-   - **Tab 1 (`Edit` / `Dựng`):** Pick clips -> pick aspect ratio & style -> tap **`AUTO EDIT VIDEO`** (all advanced controls tucked cleanly inside the `Advanced options` drawer).
-   - **Tab 2 (`Review & Edit` / `Xem & Sửa`):** Large preview player, Color & LUT Bottom Sheet, prominent **1080p Video Export card**, AI Agent Chat with Voice Mic to edit the timeline directly (with 1-tap `Undo`), and a tap-to-edit clip list.
-   - **Tab 3 (`Tools` / `Công cụ`):** **PC/Mac Remote Control card (Wi-Fi / Tailscale)** + clean 6-tool grid opening in Bottom Sheets.
+### 3 Core Upgrades in Mobile v3.2
+1. **Real Gemini Model Discovery + Direct Speech Listening:**
+   - Removes fictional model names that caused 404 errors, automatically loads real models from your API key, and ranks them by capability: **Latest Pro / Thinking -> Latest Flash -> Flash-Lite**.
+   - Compresses speech audio (`12kHz mono WAV`, up to 75s) and sends it alongside the 3-frame/clip Contact Sheet to Gemini Multimodal so AI **listens to real spoken dialogue**, cuts stumbles and retakes, selects the strongest **1.3-1.8s Hook**, and writes captions matching actual speech.
+   - Upgrades the Offline Auto-Editor with a **Hook -> Dynamic Pacing -> Lingering Outro** curve and **Auto Beat-Cut** synced to drum beats when background music is selected.
+2. **Streamlined 3-Tab Editing Flow (No Disconnected Tools Tab):**
+   - **Tab 1 (`Edit` / `Dựng`):** Pick clips -> Aspect ratio / Style / Mute original audio -> Pick **Background Music & Auto Beat-Cut** -> **`AUTO EDIT VIDEO`** (plus **`Use External AI`** for Antigravity + Contact Sheet).
+   - **Tab 2 (`Review & Edit` / `Xem & Sửa`):** Large preview player + quick action bar (**Color & LUT**, **Music & SFX** with volume, Auto-Ducking, Beat-Sync, custom SFX import, `-14 LUFS` voice cleanup, **Tidy up**, **Undo**) + **1080p Export card** (with **YouTube Publish Pack** & **9:16 Highlight Split** right below) + AI Agent Chat + clip list with **Move Up / Down** and **Duplicate Clip** buttons.
+   - **Tab 3 (`Projects & PC` / `Dự án & PC`):** Save/reopen local projects + **PC/MacBook Remote Control (Wi-Fi / Tailscale)**.
+3. **Upgraded AndroidX Media3 1080p Hardware Exporter (`native-android/EditorLoNativePlugin.java`):**
+   - Applies **film color presets and brightness/contrast/saturation/temperature controls** via OpenGL GPU (`Contrast`, `HslAdjustment`, `RgbAdjustment`).
+   - Applies **rhythm Zoom / Punch-in** via GPU (`ScaleAndRotateTransformation`).
+   - Mixes a parallel audio track (**Auto-Ducked BGM + Peak-Aligned SFX + soft limiter**) inside Media3 1080p `Composition`, exports sharp MP4 straight to Gallery `Movies/EditorLo/`, and shares in 1 tap to CapCut.
 
 ### Live PWA & Downloads
 - **Live Web App (PWA Auto-Update):** https://mintanmedia-cyber.github.io/editor-l-mobile-ver/
-- **Direct Downloads (GitHub Releases):** Download `EditorLo-v3.1.0-Android.apk`, `EditorLo-v3.1.0-iOS-Unsigned.ipa`, and `Editor_Lo_v3.1_Mobile_Offline.html` directly from the GitHub Releases page.
+- **Direct Downloads (GitHub Releases):** Download `EditorLo-v3.2.0-Android.apk`, `EditorLo-v3.2.0-iOS-Unsigned.ipa`, and `Editor_Lo_v3.2_Mobile_Offline.html` directly from the GitHub Releases page.
 
 ---
 
 ## Tiếng Việt
 
-### Hai nâng cấp đột phá ở v3.1 Mobile (Hướng A+B)
-1. **Hướng B: Cải thiện tận gốc chất lượng đầu ra (`native-android/EditorLoNativePlugin.java`):**
-   - Tích hợp lõi phần cứng chính chủ **AndroidX Media3 Transformer 1.4.1** ngay trong bản Android APK (tự động nhúng khi build trên GitHub Actions qua `scripts/inject_android_native.mjs`, chỉ thêm ~3MB, không dính lỗi Maven FFmpegKit).
-   - **Đọc chuẩn mọi định dạng video điện thoại & máy ảnh** (kể cả **HEVC 10-bit, Dolby Vision HDR, 4K60**) bằng `MediaMetadataRetriever` phần cứng -> hết sạch lỗi logo `EL` / `00:10.0`.
-   - **Xuất thẳng MP4 Full HD 1080p (H.264 + AAC)** bằng GPU/MediaCodec phần cứng, **tự động Tone-Map HDR -> SDR** để màu không bị bệt/xám, đốt phụ đề tiếng Việt chống chìm sắc nét, **lưu thẳng vào Thư viện (`Movies/EditorLo/`)** và mở bảng Chia sẻ 1 chạm sang **CapCut Mobile** (không còn lỗi tràn RAM Base64 hay giật/chớp của WebView).
-   - Bản **PWA / iOS** cũng được nâng cấp bộ xuất Web lên tùy chọn **1080p Full HD (`9.6 Mbps`)** không chớp đen.
-2. **Hướng A: Tinh gọn 60% giao diện về đúng 3 Tab tối giản (Sáng / Tối):**
-   - **1 thanh tiêu đề gọn duy nhất (50px):** Logo + badge lõi xuất (`Media3 1080p` / `Web HD`) + nút Cài đặt + nút `Xuất MP4`.
-   - **Tab 1 (`Dựng`):** Chọn clip -> Chọn khung hình & kiểu dựng -> Bấm **`DỰNG VIDEO TỰ ĐỘNG`** (tự ẩn toàn bộ tùy chọn nâng cao vào ngăn kéo `Tùy chỉnh nâng cao`).
-   - **Tab 2 (`Xem & Sửa`):** Khung xem trước lớn, bộ chỉnh Màu & LUT dạng Bottom Sheet, **thẻ Xuất Video 1080p nổi bật**, ô Chat AI Agent kèm Micro sửa trực tiếp timeline (có nút Hoàn tác), và danh sách cảnh chạm để sửa nhanh từng cảnh.
-   - **Tab 3 (`Công cụ`):** Thẻ **Điều khiển PC/Mac từ xa (Wi-Fi / Tailscale)** + lưới 6 công cụ gọn gàng mở dạng Bottom Sheet.
+### 3 Nâng cấp cốt lõi trong bản Mobile v3.2
+1. **Sửa chọn model Gemini thật + Cho AI nghe trực tiếp lời thoại:**
+   - Gỡ bỏ các tên model ảo gây lỗi 404, tự động nạp danh sách model thật từ API Key của bạn và xếp đúng thứ tự năng lực: **Bản Pro / Thinking mới nhất -> Flash mới nhất -> Flash-Lite**.
+   - Nén nhẹ âm thanh thoại (`12kHz mono WAV`, tối đa 75s) gửi kèm Contact Sheet 3 khung/clip lên Gemini Multimodal -> AI **nghe rõ giọng nói tiếng Việt**, tự cắt bỏ câu nói vấp/nói lại (retake), nhặt câu đắt nhất làm **Hook 1.3-1.8s** và viết phụ đề khớp nội dung thật.
+   - Nâng cấp bộ dựng Offline theo đường cong cảm xúc **Hook -> Nhịp biến thiên -> Kết có dư âm** và hỗ trợ **tự cắt bám phách trống (Auto Beat-Cut)** khi chọn nhạc nền.
+2. **Dẹp tab "Công cụ" lạc loài, đưa từng tính năng về đúng luồng dựng:**
+   - **Tab 1 (`Dựng`):** Chọn clip -> Khung hình/Kiểu dựng/Tắt tiếng gốc -> Chọn **Nhạc nền & Auto Beat-Cut** -> **`DỰNG VIDEO TỰ ĐỘNG`** (kèm nút **`Dùng AI ngoài`** cho Antigravity + Contact Sheet).
+   - **Tab 2 (`Xem & Sửa`):** Màn hình xem trước lớn + thanh chỉnh nhanh **`Màu & LUT`**, **`Nhạc & SFX`** (chỉnh âm lượng, Auto-Ducking, chạy Beat-Sync, nhập SFX cá nhân, lọc giọng `-14 LUFS`), **`Dọn gọn`**, **`Hoàn tác`** + thẻ **Xuất 1080p** (kèm tái chế **Gói YouTube** & **Tách 9:16** ngay bên dưới) + Chat AI Agent + danh sách cảnh có nút đổi thứ tự **lên / xuống** và **Nhân đôi cảnh**.
+   - **Tab 3 (`Dự án & PC`):** Lưu/mở lại dự án đã dựng trên máy + **Điều khiển PC/MacBook từ xa (Wi-Fi / Tailscale)**.
+3. **Nâng cấp lõi xuất phần cứng AndroidX Media3 1080p (`native-android/EditorLoNativePlugin.java`):**
+   - Áp thẳng **Màu phim & thanh chỉnh sáng/tương phản/bão hòa/nhiệt độ màu** bằng GPU OpenGL (`Contrast`, `HslAdjustment`, `RgbAdjustment`).
+   - Áp **Zoom nhịp / Punch-in** bằng GPU (`ScaleAndRotateTransformation`).
+   - Trộn **track âm thanh song song (Auto-Ducked BGM + SFX canh đỉnh Peak + soft limiter)** ngay trong `Composition` của Media3 1080p, xuất MP4 sắc nét lưu thẳng Thư viện `Movies/EditorLo/` và chia sẻ 1 chạm sang CapCut.
 
 ### Dùng trực tiếp & Tải cài đặt
 - **Web App (PWA tự cập nhật trong 2 giây):** https://mintanmedia-cyber.github.io/editor-l-mobile-ver/
-- **Tải trực tiếp (GitHub Releases):** Tải `EditorLo-v3.1.0-Android.apk`, `EditorLo-v3.1.0-iOS-Unsigned.ipa`, và `Editor_Lo_v3.1_Mobile_Offline.html` ngay tại trang Releases.
+- **Tải trực tiếp (GitHub Releases):** Tải `EditorLo-v3.2.0-Android.apk`, `EditorLo-v3.2.0-iOS-Unsigned.ipa`, và `Editor_Lo_v3.2_Mobile_Offline.html` ngay tại trang Releases.

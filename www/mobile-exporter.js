@@ -249,13 +249,18 @@
       recorder.onerror = (e) => reject(e.error || new Error('Lỗi khi ghi video trên thiết bị.'));
     });
 
-    // Optional BGM buffer
+    // Optional BGM buffer (supports user's real MP3/WAV BGM file OR synthesized flow BGM with Auto-Ducking!)
     let bgmBuffer = null;
-    if (state.enableBgm && audioCtx && destNode && EditorLo.AudioEngine) {
+    if ((state.bgmFile || state.enableBgm) && audioCtx && destNode && EditorLo.AudioEngine) {
       try {
-        const pack = EditorLo.ThemePacks.getPack(state.themePackId === 'auto' ? 'salon' : state.themePackId);
-        const bgm = EditorLo.AudioEngine.synthesizeFlowBgm(scenes, totalDur, pack.bgmStyle, true);
-        bgmBuffer = await audioCtx.decodeAudioData(bgm.wavBytes.buffer.slice(0));
+        if (state.bgmFile) {
+          const ab = await state.bgmFile.arrayBuffer();
+          bgmBuffer = await audioCtx.decodeAudioData(ab.slice(0));
+        } else {
+          const pack = EditorLo.ThemePacks.getPack(state.themePackId === 'auto' ? 'salon' : state.themePackId);
+          const bgm = EditorLo.AudioEngine.synthesizeFlowBgm(scenes, totalDur, pack.bgmStyle, true);
+          bgmBuffer = await audioCtx.decodeAudioData(bgm.wavBytes.buffer.slice(0));
+        }
       } catch (_) { bgmBuffer = null; }
     }
 
@@ -310,7 +315,7 @@
             bgmSrcNode = audioCtx.createBufferSource();
             bgmSrcNode.buffer = bgmBuffer;
             const bg = audioCtx.createGain();
-            bg.gain.value = 0.24;
+            bg.gain.value = Math.max(0.06, Math.min(0.75, state.bgmVolume != null ? Number(state.bgmVolume) : 0.28));
             bgmSrcNode.connect(bg); bg.connect(destNode);
             try { bgmSrcNode.start(); activeAudioSources.push(bgmSrcNode); } catch (_) {}
           }

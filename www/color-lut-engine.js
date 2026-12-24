@@ -254,8 +254,31 @@
     }
   }
 
+
+  function computeMedia3ColorParams(grade) {
+    if (!grade) return { contrast: 0, lightness: 0, saturation: 0, redScale: 1, greenScale: 1, blueScale: 1 };
+    const preset = LUT_PRESETS.find((p) => p.id === (grade.presetId || 'none')) || LUT_PRESETS[0];
+    const exp = Number(grade.exposure) || 0;
+    const con = (Number(grade.contrast) || 0) + (preset.contrast || 0);
+    const sat = (Number(grade.saturation) || 0) + (Number(grade.vibrance) || 0) * 0.5 + (preset.saturation || 0);
+    const tmp = (Number(grade.temperature) || 0) + (preset.temperature || 0);
+    const bright = exp * 28 + (preset.brightness || 0) * 0.9;
+
+    const redScale = Math.max(0.78, Math.min(1.24, 1.0 + (tmp / 220) + (preset.tintR || 0) * 1.8));
+    const greenScale = Math.max(0.84, Math.min(1.16, 1.0 + (preset.tintG || 0) * 1.8));
+    const blueScale = Math.max(0.78, Math.min(1.24, 1.0 - (tmp / 220) + (preset.tintB || 0) * 1.8));
+    return {
+      contrast: Number(Math.max(-0.6, Math.min(0.65, con / 95)).toFixed(3)),
+      lightness: Number(Math.max(-45, Math.min(45, bright)).toFixed(1)),
+      saturation: Number(Math.max(-70, Math.min(70, sat)).toFixed(1)),
+      redScale: Number(redScale.toFixed(3)),
+      greenScale: Number(greenScale.toFixed(3)),
+      blueScale: Number(blueScale.toFixed(3))
+    };
+  }
+
   EditorLo.ColorLutEngine = {
     LUT_PRESETS, parseCubeFile, transformRgb, computeMathematicalAutoGrade,
-    generateCubeFromGrade, buildFfmpegFilterChain, isGradeActive, renderGradedFrame
+    generateCubeFromGrade, buildFfmpegFilterChain, isGradeActive, renderGradedFrame, computeMedia3ColorParams
   };
 })(window);
