@@ -1,0 +1,50 @@
+name: Deploy Editor Lo Mobile PWA (GitHub Pages Auto-Update)
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy-pwa:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stamp build ID into www/version.json for instant PWA auto-update
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          p = "www/version.json"
+          data = json.load(open(p, encoding="utf-8")) if os.path.isfile(p) else {"version": "2.9.0"}
+          sha = (os.environ.get("GITHUB_SHA") or "")[:7]
+          data["build"] = f"{time.strftime('%Y%m%d-%H%M')}-{sha}" if sha else time.strftime("%Y%m%d-%H%M")
+          open(p, "w", encoding="utf-8").write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+          print("Stamped www/version.json:", data)
+          PY
+          touch www/.nojekyll
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload www/ artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "www"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

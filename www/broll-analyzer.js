@@ -25,14 +25,19 @@
       await new Promise((res, rej) => {
         v.onloadeddata = res;
         v.onerror = () => rej(new Error('video load failed'));
-        setTimeout(() => rej(new Error('timeout')), 4000);
+        setTimeout(() => rej(new Error('timeout')), 2500);
         v.src = mediaItem.objectUrl;
       });
 
       const scanDur = Math.min(45, dur);
-      const stepSec = scanDur <= 12 ? 0.45 : (scanDur <= 25 ? 0.70 : 1.0);
+      // Fast mobile cap: max 14 evenly spaced frames across the full clip so clip #1 NEVER hangs!
+      const maxSamples = 14;
+      const stepSec = Math.max(0.55, scanDur / maxSamples);
       const times = [];
-      for (let t = 0.05; t < scanDur - 0.1; t += stepSec) times.push(Number(t.toFixed(2)));
+      for (let t = 0.08; t < scanDur - 0.1 && times.length < maxSamples; t += stepSec) {
+        times.push(Number(t.toFixed(2)));
+      }
+      const startWall = performance.now();
       if (times.length < 3) return fallback;
 
       const lumas = [];
@@ -40,10 +45,11 @@
       const brightVals = [];
 
       for (const t of times) {
+        if (performance.now() - startWall > 7500) break;
         await new Promise((res) => {
           const ok = () => { v.removeEventListener('seeked', ok); res(); };
           v.addEventListener('seeked', ok);
-          setTimeout(res, 500);
+          setTimeout(res, 260);
           try { v.currentTime = t; } catch (_) { res(); }
         });
         ctx.drawImage(v, 0, 0, w, h);
@@ -72,7 +78,8 @@
         lumas.push(gray);
       }
 
-      const n = times.length;
+      const n = lumas.length;
+      if (n < 3) return fallback;
       const borderShakes = new Float32Array(n);
       const totalShakes = new Float32Array(n);
       const y1 = Math.floor(h * 0.2), y2 = Math.floor(h * 0.8);

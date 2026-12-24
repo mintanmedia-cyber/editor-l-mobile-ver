@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0d0f14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Editor Lỏ v2.3 — Mobile Studio</title>
+  <title>Editor Lỏ v2.9 — Mobile Studio</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -19,17 +19,23 @@
         <div class="logo">
           <img src="./icons/icon-192.png" alt="Editor Lỏ" />
           <div class="logo-text">
-            <span class="brand-name">Editor Lỏ <small class="ver-tag">v2.3</small></span>
-            <span class="runtime-pill" id="runtimeBadge">Mobile</span>
+            <span class="brand-name">Editor Lỏ <small class="ver-tag">v2.9</small></span>
+            <span class="runtime-pill" id="runtimeBadge">Mobile</span> <span class="status-chip" id="mobStatusChip">SẴN SÀNG</span>
           </div>
         </div>
       </div>
       <div class="header-right">
         <button class="btn btn-xs" id="btnSettings">⚙ API</button>
+        <button class="btn btn-xs" id="btnPwaUpdate" title="Kiểm tra &amp; cập nhật bản mới nhất (PWA)">↻</button>
         <button class="btn btn-xs" id="btnTheme">☀</button>
         <button class="btn btn-xs btn-green" id="btnExportMobileCapCut">Xuất sang CapCut</button>
       </div>
     </header>
+
+    <div class="pwa-update-bar" id="pwaUpdateBar">
+      <span id="pwaUpdateMsg">Đã có bản cập nhật mới từ GitHub Pages!</span>
+      <button class="btn btn-xs btn-green" id="btnPwaReload">Cập nhật ngay (2s)</button>
+    </div>
 
     <div class="project-strip">
       <input type="text" id="inputProjectName" class="project-name-input" value="EditorLo_Mobile" placeholder="Tên dự án" />
@@ -40,12 +46,19 @@
       </select>
     </div>
 
+    <div class="mob-voice-row">
+      <button class="btn btn-xs" id="btnMobVoiceMic" title="Nói lệnh tiếng Việt">🎤</button>
+      <input type="text" id="inputMobVoiceCmd" placeholder="Lệnh nhanh / Giọng nói (vd: dựng salon 9:16 tắt sfx)..." />
+      <button class="btn btn-xs btn-primary" id="btnMobVoiceRun">Chạy</button>
+    </div>
+
     <div class="studio-body" id="studioBody" data-mobile-view="build">
       <aside class="left-panel">
         <div class="tab-bar">
           <button class="tab-btn active" data-tab="build">1. Nguồn</button>
           <button class="tab-btn" data-tab="color">2. Màu &amp; LUT</button>
           <button class="tab-btn" data-tab="director">3. Đạo diễn AI</button>
+          <button class="tab-btn" data-tab="pro">4. Pro</button>
         </div>
 
         <div class="left-scroll">
@@ -166,6 +179,14 @@
               </div>
               <input type="text" id="inputRefNote" placeholder="Ghi chú thêm (vd: học nhịp mở đầu nhanh rồi chuyển cảnh mượt)..." />
               <div id="refBlueprintBox" class="folder-badge" style="display:none;font-weight:500;line-height:1.45;"></div>
+              <div class="row" style="margin-top:6px;">
+                <button class="btn btn-xs" id="btnMobPickColorRef">+ Ảnh Tông Màu</button>
+                <button class="btn btn-xs" id="btnMobPickSubjRef">+ Ảnh Bố Cục</button>
+                <button class="btn btn-xs" id="btnMobClearRoleRefs" title="Xóa ảnh vai trò">✕</button>
+                <input type="file" id="fileMobColorRef" accept="image/*" hidden />
+                <input type="file" id="fileMobSubjRef" accept="image/*" hidden />
+              </div>
+              <div class="muted-note" id="lblMobRefRoles" style="display:none;"></div>
             </section>
           </div>
 
@@ -209,7 +230,12 @@
               <div class="block-head">
                 <div class="block-title">Đạo diễn AI</div>
                 <button class="btn btn-xs" id="btnViewProjectMd">Ghi chú</button>
-              </div>
+              
+              <label class="check-item" style="margin-top:6px;">
+                <input type="checkbox" id="chkMobJudge2Pass" />
+                <span>Soi chéo Judge (Vòng 2 — tự duyệt lại B-Roll &amp; biểu cảm trước khi chốt)</span>
+              </label>
+            </div>
 
               <div class="dir-switch">
                 <button class="dir-opt active" data-target="auto_gemini" id="optAutoGemini">
@@ -302,6 +328,119 @@
               <div class="qc-list" id="qcList"></div>
             </section>
           </div>
+          <!-- TAB 4: PRO TOOLS (7+1 Additive Workflow Tools) -->
+          <div class="tab-pane" id="pane-pro">
+            <section class="block" style="border:1px solid rgba(16,185,129,0.4);">
+              <div class="block-head">
+                <div class="block-title">⚡ Chạy chuỗi 1 chạm (Auto Chain) &amp; Dọn gọn</div>
+              </div>
+              <div class="row" style="flex-wrap:wrap;gap:6px;">
+                <button class="btn btn-xs btn-green" id="btnMobAutoChain" style="flex:1;font-weight:700;">▶ CHẠY CHUỖI 1 CHẠM</button>
+                <button class="btn btn-xs btn-primary" id="btnMobTidyScenes">Dọn gọn (Tidy up)</button>
+              </div>
+              <div class="muted-note">Tự chạy tuần tự: Dựng AI/Tự động → Dọn gọn trùng/lỗi → Tạo Gói YouTube → Tách Highlight 9:16.</div>
+              <div class="pro-out-box" id="outMobChain"></div>
+            </section>
+
+            <section class="block">
+              <div class="block-head">
+                <div class="block-title">Chọn nhanh Top B-Roll (Ghim ★ / Loại ✕)</div>
+                <button class="btn btn-xs" id="btnMobRefreshBroll">Quét lại</button>
+              </div>
+              <div id="mobBrollPickList" style="display:flex;flex-direction:column;gap:5px;">
+                <div class="muted-note">Nạp video ở tab Nguồn để ghim cảnh đẹp hoặc loại cảnh rung/lỗi.</div>
+              </div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">1. Làm sạch giọng &amp; Chuẩn âm (-14 LUFS)</div></div>
+              <label class="check-item"><input type="checkbox" id="chkMobVoiceClean" /> Lọc ồn trầm (&lt;80Hz) &amp; nén đều giọng khi Xuất Video</label>
+              <div class="row">
+                <button class="btn btn-xs btn-primary" id="btnMobCleanAudio">Lọc nhanh 1 file âm thanh / video (.WAV)</button>
+                <input type="file" id="fileMobCleanAudio" accept="audio/*,video/*" hidden />
+              </div>
+              <div class="pro-out-box" id="outMobVoiceClean"></div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">2. Từ điển thuật ngữ riêng (AI / Phụ đề)</div></div>
+              <textarea id="inputMobWhisperDict" style="min-height:58px;" placeholder="Ví dụ: Sony ZV-1, S-Log3, gimbal, balayage, keratin..."></textarea>
+              <div class="muted-note">Tự động lưu &amp; chèn vào lệnh AI để không viết sai tên sản phẩm/thuật ngữ.</div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">3. Beat-Sync Auto Cut (Khớp nhịp nhạc)</div></div>
+              <div class="row">
+                <button class="btn btn-xs" id="btnMobPickBeatBgm">Chọn nhạc MP3/WAV</button>
+                <span class="muted-inline" id="lblMobBeatBgm">Chưa chọn nhạc</span>
+                <input type="file" id="fileMobBeatBgm" accept="audio/*" hidden />
+              </div>
+              <div class="row">
+                <select id="selectMobBeatsPerCut" style="flex:1;">
+                  <option value="1">Nhanh (1 phách / cảnh)</option>
+                  <option value="2" selected>Cân bằng (2 phách / cảnh)</option>
+                  <option value="4">Mượt (4 phách / cảnh)</option>
+                </select>
+                <button class="btn btn-xs btn-green" id="btnMobRunBeatSync">Dựng Beat-Sync</button>
+              </div>
+              <div class="pro-out-box" id="outMobBeatSync"></div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">4. Học thói quen chỉnh tay của bạn</div></div>
+              <div class="muted-note" id="lblMobEditMem">Sau khi bạn kéo chỉnh thời lượng cảnh / kiểu chữ ở tab Xem/Xuất, bấm nút dưới để app ghi nhớ gu dựng.</div>
+              <button class="btn btn-xs btn-primary" id="btnMobLearnEdits">Học từ Timeline hiện tại</button>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">5. Quay 1 lần → Tách Highlight (9:16)</div></div>
+              <div class="row">
+                <select id="selectMobHlCount" style="width:100px;"><option value="2">2 Clip</option><option value="3" selected>3 Clip</option></select>
+                <select id="selectMobHlSec" style="flex:1;"><option value="30">~30s / clip</option><option value="45" selected>~45s / clip</option><option value="60">~60s / clip</option></select>
+                <button class="btn btn-xs btn-primary" id="btnMobRunHl">Tách 9:16</button>
+              </div>
+              <div id="mobHlList" style="display:flex;flex-direction:column;gap:5px;"></div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">6. Gói đăng YouTube (Chapters + Tiêu đề)</div></div>
+              <div class="row">
+                <button class="btn btn-xs btn-primary" id="btnMobRunYtPkg">Tạo gói YouTube</button>
+                <button class="btn btn-xs" id="btnMobCopyYtPkg">Sao chép</button>
+              </div>
+              <div class="pro-out-box" id="outMobYtPkg"></div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">7. Đồng bộ 2 góc máy / Mic rời (Sóng âm)</div></div>
+              <div class="row">
+                <button class="btn btn-xs" id="btnMobSyncA">File chính</button>
+                <button class="btn btn-xs" id="btnMobSyncB">File phụ</button>
+                <button class="btn btn-xs btn-green" id="btnMobRunSync">Đo lệch</button>
+                <input type="file" id="fileMobSyncA" accept="audio/*,video/*" hidden />
+                <input type="file" id="fileMobSyncB" accept="audio/*,video/*" hidden />
+              </div>
+              <div class="muted-note" id="lblMobSyncFiles">Chưa chọn đủ 2 file</div>
+              <div class="pro-out-box" id="outMobSync"></div>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">8. Xuất timeline .XML (DaVinci / Premiere)</div></div>
+              <button class="btn btn-xs btn-primary" id="btnMobExportXml">Xuất file .XML</button>
+            </section>
+
+            <section class="block">
+              <div class="block-head"><div class="block-title">9. Kho SFX cá nhân &amp; Canh đỉnh sóng âm (Peak-Aligned)</div></div>
+              <label class="check-item"><input type="checkbox" id="chkMobSfxPeak" checked /> Canh mốc SFX theo đỉnh sóng âm (whoosh/impact dính nhịp cắt)</label>
+              <div class="row" style="flex-wrap:wrap;gap:5px;">
+                <button class="btn btn-xs btn-primary" id="btnMobImportSfx">Nhập file SFX (MP3/WAV)</button>
+                <button class="btn btn-xs btn-green" id="btnMobExportSfxWav">Xuất riêng SFX.wav</button>
+                <button class="btn btn-xs" id="btnMobClearSfx">Xóa kho tạm</button>
+                <input type="file" id="fileMobImportSfx" accept="audio/*" multiple hidden />
+              </div>
+              <div class="muted-note" id="lblMobSfxStats">Kho SFX cá nhân: 0 mẫu (đang dùng bộ mặc định). Chọn các file SFX trên máy để tự đo đỉnh peak &amp; phân loại.</div>
+            </section>
+          </div>
         </div>
 
         <div class="left-footer">
@@ -391,7 +530,8 @@
       <button class="mnav-btn active" data-mview="build">Nguồn</button>
       <button class="mnav-btn" data-mview="color">Màu</button>
       <button class="mnav-btn" data-mview="director">AI</button>
-      <button class="mnav-btn" data-mview="preview">Xem &amp; Xuất</button>
+      <button class="mnav-btn" data-mview="pro">Pro</button>
+      <button class="mnav-btn" data-mview="preview">Xem/Xuất</button>
     </nav>
   </div>
 
@@ -442,6 +582,8 @@
   <script src="./color-lut-engine.js"></script>
   <script src="./broll-analyzer.js"></script>
   <script src="./ref-video-engine.js"></script>
+  <script src="./pro-tools.js"></script>
+  <script src="./smart-workflow.js"></script>
   <script src="./director-engine.js"></script>
   <script src="./capcut-engine.js"></script>
   <script src="./mobile-exporter.js"></script>

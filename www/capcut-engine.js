@@ -355,7 +355,7 @@
       '$root.all_draft_store = $store',
       '$root.draft_ids = $store.Count',
       '[IO.File]::WriteAllText($RootMetaPath, ($root | ConvertTo-Json -Depth 20 -Compress), (New-Object Text.UTF8Encoding($false)))',
-      'Write-Host "[OK] Da cai dat & dang ky du an ''$ProjFolder'' vao CapCut Desktop! Hay dong han CapCut (neu dang mo) roi mo lai." -ForegroundColor Green',
+      'Write-Host "[OK] Da cai dat & dang ky du an \'$ProjFolder\' vao CapCut Desktop! Hay dong han CapCut (neu dang mo) roi mo lai." -ForegroundColor Green',
     ].join('\r\n');
 
     const bat = [

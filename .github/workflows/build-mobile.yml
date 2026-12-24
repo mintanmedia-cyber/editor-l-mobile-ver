@@ -1,4 +1,4 @@
-name: Build Editor Lo v2.3.0 Mobile (Android APK & iOS IPA)
+name: Build Editor Lo v2.9.0 Mobile (Android APK & iOS IPA)
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: EditorLo-v2.3.0-Android-APK
+          name: EditorLo-v2.9.0-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
   build-ios-unsigned-ipa:
@@ -67,8 +67,8 @@ jobs:
           APP_PATH=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -n 1)
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/EditorLo.app
-          zip -r EditorLo-v2.3.0-iOS-Unsigned.ipa Payload
+          zip -r EditorLo-v2.9.0-iOS-Unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: EditorLo-v2.3.0-iOS-Unsigned-IPA
-          path: ios/App/EditorLo-v2.3.0-iOS-Unsigned.ipa
+          name: EditorLo-v2.9.0-iOS-Unsigned-IPA
+          path: ios/App/EditorLo-v2.9.0-iOS-Unsigned.ipa

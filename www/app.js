@@ -2,7 +2,7 @@
   'use strict';
   const EditorLo = (global.EditorLo = global.EditorLo || {});
   const $ = (id) => document.getElementById(id);
-  const STORAGE_KEY = 'editor_lo_mobile_v2_3';
+  const STORAGE_KEY = 'editor_lo_mobile_v2_9';
 
   const state = {
     projectName: 'EditorLo_Mobile',
@@ -13,7 +13,7 @@
     directorTarget: 'auto_gemini',
     agentTool: 'antigravity',
     geminiApiKey: '',
-    geminiModel: 'gemini-4-hydrogen',
+    geminiModel: 'gemini-3.8-flash',
     captionMode: '2word_auto',
     burnSubMobile: true,
     safeZone916: true,
@@ -25,6 +25,17 @@
     textContrast: 'high_box',
     fontOverride: 'auto',
     refBlueprint: null,
+    voiceClean: false,
+    whisperDict: '',
+    beatBgmFile: null,
+    syncFileA: null,
+    syncFileB: null,
+    mobHighlights: [],
+    judge2Pass: false,
+    sfxPeakAlign: true,
+    personalSfx: [],
+    refRoles: { colorImage: null, subjectImage: null },
+    _lastAiScenes: null,
     enableBgm: false,
     windowsBaseDir: '',
     scriptText: '',
@@ -61,7 +72,7 @@
         geminiApiKey: state.geminiApiKey, geminiModel: state.geminiModel,
         captionMode: state.captionMode, burnSubMobile: state.burnSubMobile, safeZone916: state.safeZone916,
         autoCutSilence: state.autoCutSilence, removeFillers: state.removeFillers,
-        enableSfx: state.enableSfx, sfxMode: state.sfxMode, customSfx: state.customSfx, textContrast: state.textContrast, fontOverride: state.fontOverride, refBlueprint: state.refBlueprint, enableBgm: state.enableBgm,
+        enableSfx: state.enableSfx, sfxMode: state.sfxMode, customSfx: state.customSfx, textContrast: state.textContrast, fontOverride: state.fontOverride, refBlueprint: state.refBlueprint, voiceClean: state.voiceClean, judge2Pass: state.judge2Pass, sfxPeakAlign: state.sfxPeakAlign, whisperDict: state.whisperDict, enableBgm: state.enableBgm,
         windowsBaseDir: state.windowsBaseDir, scriptText: state.scriptText,
         chatLog: state.chatLog.slice(-16), colorGrade: { ...state.colorGrade, customLut: null }
       }));
@@ -73,10 +84,10 @@
       const p = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
       if (!p) return;
       if (p.theme) document.documentElement.setAttribute('data-theme', p.theme);
-      ['projectName', 'aspect', 'themePackId', 'directorTarget', 'agentTool', 'geminiApiKey', 'geminiModel', 'captionMode', 'sfxMode', 'customSfx', 'textContrast', 'fontOverride', 'windowsBaseDir', 'scriptText'].forEach((k) => {
+      ['projectName', 'aspect', 'themePackId', 'directorTarget', 'agentTool', 'geminiApiKey', 'geminiModel', 'captionMode', 'sfxMode', 'customSfx', 'textContrast', 'fontOverride', 'whisperDict', 'windowsBaseDir', 'scriptText'].forEach((k) => {
         if (typeof p[k] === 'string') state[k] = p[k];
       });
-      ['noScriptMode', 'autoThemeTitles', 'burnSubMobile', 'safeZone916', 'autoCutSilence', 'removeFillers', 'enableSfx', 'enableBgm'].forEach((k) => {
+      ['noScriptMode', 'autoThemeTitles', 'burnSubMobile', 'safeZone916', 'autoCutSilence', 'removeFillers', 'enableSfx', 'enableBgm', 'voiceClean', 'judge2Pass', 'sfxPeakAlign'].forEach((k) => {
         if (typeof p[k] === 'boolean') state[k] = p[k];
       });
       if (Array.isArray(p.chatLog) && p.chatLog.length) state.chatLog = p.chatLog;
@@ -441,7 +452,7 @@
       try {
         $('runStatus').textContent = `Đang gửi yêu cầu tới ${state.geminiModel}...`;
         const sheetUrl = await EditorLo.DirectorEngine.generateContactSheetDataUrl(state.media);
-        const rawJson = await EditorLo.DirectorEngine.callGeminiDirectorApi(state, state.geminiApiKey.trim(), state.geminiModel, sheetUrl);
+        const rawJson = await EditorLo.DirectorEngine.callGeminiDirectorApi(state, state.geminiApiKey.trim(), state.geminiModel, sheetUrl, (mName, sec) => { $('runStatus').textContent = `Đang chờ ${mName} dựng kịch bản... (${sec}s)`; });
         $('txtDirectorJson').value = rawJson;
         $('rawJsonWrap').style.display = 'block';
         applyDirectorJson(rawJson);
@@ -476,7 +487,8 @@
       $('stBroll').textContent = res.stats.brollCount;
       $('stText').textContent = res.stats.textCount;
       $('stSfx').textContent = res.stats.sfxCount;
-      renderScenes(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true); savePrefs();
+      renderScenes(); renderWaveform(); state._lastAiScenes = (state.scenes || []).map((s) => ({ ...s }));
+      refreshQC(); syncVideoSourceAndDraw(true); savePrefs();
       $('runStatus').textContent = `Đã áp dụng ${res.scenes.length} cảnh từ JSON AI!`;
       toast(`Đã nạp ${res.scenes.length} cảnh! Bấm "Xuất Video → Gửi thẳng CapCut".`);
     } catch (err) { toast(`JSON lỗi: ${err.message}`); }
@@ -641,6 +653,175 @@
   }
 
 
+
+
+
+  function setMobStatus(code, note) {
+    const el = $('mobStatusChip');
+    if (!el) return;
+    el.classList.remove('running', 'done', 'review');
+    if (code === 'RUNNING') { el.classList.add('running'); el.textContent = 'ĐANG CHẠY'; }
+    else if (code === 'DONE') { el.classList.add('done'); el.textContent = 'HOÀN TẤT'; }
+    else if (code === 'NEEDS_REVIEW') { el.classList.add('review'); el.textContent = 'CẦN KIỂM TRA'; }
+    else { el.textContent = 'SẴN SÀNG'; }
+    if (note) el.title = note;
+  }
+
+  function renderMobRefRoles() {
+    const el = $('lblMobRefRoles');
+    if (!el) return;
+    const parts = [];
+    if (state.refRoles.colorImage) parts.push('Màu: ' + state.refRoles.colorImage.name);
+    if (state.refRoles.subjectImage) parts.push('Bố cục: ' + state.refRoles.subjectImage.name);
+    el.style.display = parts.length ? 'block' : 'none';
+    el.textContent = parts.length ? ('Đang gắn vai trò -> ' + parts.join(' · ')) : '';
+  }
+
+  function renderMobBrollPicker() {
+    const list = $('mobBrollPickList');
+    if (!list) return;
+    const vids = (state.media || []).filter((m) => m.type === 'video' || m.type === 'image');
+    if (!vids.length) {
+      list.innerHTML = '<div class="muted-note">Nạp video ở tab Nguồn để ghim cảnh đẹp hoặc loại cảnh rung/lỗi.</div>';
+      return;
+    }
+    list.innerHTML = vids.map((m) => {
+      const q = m._brollQuality && m._brollQuality.analyzed ? `Q=${Math.round(m._brollQuality.qualityScore || 70)}` : `${(m.duration || 0).toFixed(1)}s`;
+      return `<div class="broll-pick-row ${m.pinned ? 'is-pinned' : ''} ${m.excluded ? 'is-excluded' : ''}">
+        <span style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>${escapeHtml(m.name)}</strong> <small style="color:var(--text-muted);">${q}</small></span>
+        <div class="row" style="gap:4px;">
+          <button class="btn btn-xs" data-bpin="${m.id}">${m.pinned ? '★ Ghim' : '☆ Ghim'}</button>
+          <button class="btn btn-xs" data-bexc="${m.id}">${m.excluded ? '✕ Loại' : 'Loại'}</button>
+        </div>
+      </div>`;
+    }).join('');
+    list.querySelectorAll('button[data-bpin]').forEach((b) => b.addEventListener('click', () => {
+      const m = state.media.find((x) => x.id === b.dataset.bpin);
+      if (m) { m.pinned = !m.pinned; if (m.pinned) m.excluded = false; renderMobBrollPicker(); }
+    }));
+    list.querySelectorAll('button[data-bexc]').forEach((b) => b.addEventListener('click', () => {
+      const m = state.media.find((x) => x.id === b.dataset.bexc);
+      if (m) { m.excluded = !m.excluded; if (m.excluded) m.pinned = false; renderMobBrollPicker(); }
+    }));
+  }
+
+  function runMobQuickCommand() {
+    const txt = $('inputMobVoiceCmd').value.trim();
+    if (!txt || !EditorLo.SmartWorkflow) return;
+    const r = EditorLo.SmartWorkflow.parseQuickCommand(txt);
+    if (!r.ok) { toast(r.error); return; }
+    const ch = r.changes || {};
+    if (ch.themePackId) { state.themePackId = ch.themePackId; $('selectThemePack').value = ch.themePackId; }
+    if (ch.aspect) { state.aspect = ch.aspect; $('selectAspect').value = ch.aspect; syncCanvasAspect(); }
+    if (ch.sfxMode && $('selectSfxMode')) { state.sfxMode = ch.sfxMode; $('selectSfxMode').value = ch.sfxMode; }
+    if (typeof ch.voiceClean === 'boolean') { state.voiceClean = ch.voiceClean; if ($('chkMobVoiceClean')) $('chkMobVoiceClean').checked = ch.voiceClean; }
+    if (typeof ch.judge2Pass === 'boolean') { state.judge2Pass = ch.judge2Pass; if ($('chkMobJudge2Pass')) $('chkMobJudge2Pass').checked = ch.judge2Pass; }
+    if (typeof ch.noScriptMode === 'boolean') { state.noScriptMode = ch.noScriptMode; updateScriptModeUI(); }
+    savePrefs();
+    toast(`Đã áp dụng: ${r.summary}`);
+
+    const acts = r.actions || [];
+    if (acts.includes('auto_chain')) $('btnMobAutoChain').click();
+    else if (acts.includes('tidy')) $('btnMobTidyScenes').click();
+    else if (acts.includes('highlights')) $('btnMobRunHl').click();
+    else if (acts.includes('youtube')) $('btnMobRunYtPkg').click();
+    else if (acts.includes('xml')) $('btnMobExportXml').click();
+    else if (acts.includes('run_auto')) $('btnRunAutoEdit').click();
+  }
+
+  /* ---- GitHub Pages PWA Auto-Updater (v2.6) ---- */
+  const PWA_APP_VERSION = '2.9.0';
+  const PWA_BUILD_KEY = 'editor_lo_pwa_build_id';
+  let _swReg = null;
+
+  async function checkPwaUpdate(manual = false) {
+    const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+    if (!isHttp) {
+      if (manual) toast('Bạn đang mở file HTML ngoại tuyến. Mở link GitHub Pages để bật tự cập nhật (PWA).');
+      return;
+    }
+    try {
+      if (_swReg && typeof _swReg.update === 'function') await _swReg.update().catch(() => {});
+      const resp = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!resp.ok) {
+        if (manual) toast('Chưa tìm thấy version.json trên máy chủ.');
+        return;
+      }
+      const meta = await resp.json();
+      const remoteBuild = String(meta.build || meta.version || '');
+      const savedBuild = localStorage.getItem(PWA_BUILD_KEY) || '';
+      if (!savedBuild) {
+        localStorage.setItem(PWA_BUILD_KEY, remoteBuild);
+        if (manual) toast(`Đang dùng bản mới nhất v${meta.version || PWA_APP_VERSION}!`);
+        return;
+      }
+      const hasNew = (meta.version && meta.version !== PWA_APP_VERSION) || (remoteBuild && remoteBuild !== savedBuild);
+      if (hasNew) {
+        $('pwaUpdateMsg').textContent = `Có bản mới v${meta.version || PWA_APP_VERSION}${meta.notes ? ' — ' + meta.notes.slice(0, 60) : ''}`;
+        $('pwaUpdateBar').classList.add('show');
+        $('btnPwaUpdate').style.borderColor = '#10B981';
+        if (manual) toast(`Đã tìm thấy bản mới v${meta.version || PWA_APP_VERSION}! Bấm 'Cập nhật ngay'.`);
+      } else if (manual) {
+        toast(`Bạn đang dùng bản mới nhất (v${meta.version || PWA_APP_VERSION})!`);
+      }
+    } catch (_) {
+      if (manual) toast('Đang ngoại tuyến — không kiểm tra được bản mới.');
+    }
+  }
+
+  async function applyPwaReload() {
+    try {
+      const resp = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }).catch(() => null);
+      if (resp && resp.ok) {
+        const meta = await resp.json().catch(() => null);
+        if (meta && (meta.build || meta.version)) localStorage.setItem(PWA_BUILD_KEY, String(meta.build || meta.version));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if (_swReg && _swReg.waiting) _swReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } catch (_) {}
+    location.reload();
+  }
+
+  function initPwaUpdater() {
+    if ($('btnPwaUpdate')) $('btnPwaUpdate').addEventListener('click', () => checkPwaUpdate(true));
+    if ($('btnPwaReload')) $('btnPwaReload').addEventListener('click', applyPwaReload);
+
+    const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+    if (!isHttp) return;
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        _swReg = reg;
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              $('pwaUpdateBar').classList.add('show');
+            }
+          });
+        });
+      }).catch(() => {});
+    }
+    setTimeout(() => checkPwaUpdate(false), 2000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkPwaUpdate(false);
+    });
+  }
+
+  function renderMobEditMemStatus() {
+    const el = $('lblMobEditMem');
+    if (!el || !EditorLo.ProTools) return;
+    const mode = state.themePackId === 'auto' ? 'review' : state.themePackId;
+    const e = EditorLo.ProTools.getEditMemory(mode);
+    el.textContent = e && e.samples
+      ? `Đã học từ ${e.samples} lần sửa (${mode} · ${e.samples >= 2 ? 'ĐÃ ÁP DỤNG' : 'Đang theo dõi, cần >=2 lần'}): Cảnh ~${e.preferredCutSec}s · B-Roll ~${e.preferredBrollSec}s.`
+      : 'Sau khi kéo chỉnh cảnh / chữ ở tab Xem/Xuất, bấm nút dưới để app ghi nhớ gu dựng.';
+  }
+
   function renderRefBlueprintBox() {
     const box = $('refBlueprintBox'), clr = $('btnClearRefVideo');
     const bp = state.refBlueprint;
@@ -673,6 +854,11 @@
     $('selectSfxMode').value = state.sfxMode || 'auto';
     $('inputCustomSfx').value = state.customSfx || '';
     $('inputCustomSfx').style.display = state.sfxMode === 'custom' ? 'block' : 'none';
+    if ($('chkMobVoiceClean')) $('chkMobVoiceClean').checked = Boolean(state.voiceClean);
+    if ($('chkMobJudge2Pass')) $('chkMobJudge2Pass').checked = Boolean(state.judge2Pass);
+    if ($('chkMobSfxPeak')) $('chkMobSfxPeak').checked = state.sfxPeakAlign !== false;
+    if ($('inputMobWhisperDict')) $('inputMobWhisperDict').value = state.whisperDict || '';
+    renderMobEditMemStatus();
     renderRefBlueprintBox();
     updateScriptModeUI(); updateDirectorModeUI(); syncColorControlsToState();
   }
@@ -723,7 +909,7 @@
   }
 
   function openSettingsModal() {
-    $('modalTitle').textContent = 'Cài đặt Editor Lỏ Mobile v2.3';
+    $('modalTitle').textContent = 'Cài đặt Editor Lỏ Mobile v2.9';
     $('modalBodySettings').style.display = 'flex'; $('modalBodyCode').style.display = 'none';
     $('modalBackdrop').style.display = 'flex';
   }
@@ -863,6 +1049,231 @@
       state.refBlueprint = null; $('inputRefYoutube').value = ''; $('inputRefNote').value = '';
       renderRefBlueprintBox(); savePrefs(); toast('Đã xóa video tham khảo.');
     });
+
+
+    // v2.5 Mobile Pro Tools (7+1 Additive Features)
+    $('chkMobVoiceClean').addEventListener('change', (e) => { state.voiceClean = e.target.checked; savePrefs(); toast(state.voiceClean ? 'Đã bật lọc ồn & nén giọng khi Xuất Video!' : 'Đã tắt lọc giọng.'); });
+    $('btnMobCleanAudio').addEventListener('click', () => $('fileMobCleanAudio').click());
+    $('fileMobCleanAudio').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      const box = $('outMobVoiceClean'); box.style.display = 'block'; box.textContent = 'Đang lọc ồn trầm (<80Hz) & chuẩn hóa âm lượng (-14 LUFS)...';
+      try {
+        const res = await EditorLo.ProTools.cleanAudioFileOnDevice(f);
+        const outName = f.name.replace(/\.[^.]+$/, '') + '_Clean_14LUFS.wav';
+        box.textContent = `Xong (${res.duration}s · bù âm ${res.gainDb >= 0 ? '+' : ''}${res.gainDb} dB).${res.lrFixNote ? '\n' + res.lrFixNote : ''}\nĐang mở lưu/chia sẻ ${outName}...`;
+        await EditorLo.NativeBridge.saveOrShareBlob(outName, res.wavBlob, 'File âm thanh đã lọc sạch', outName);
+        toast(`Đã xuất ${outName}!`);
+      } catch (err) { box.textContent = `Lỗi: ${err.message}`; }
+      e.target.value = '';
+    });
+
+    $('inputMobWhisperDict').addEventListener('input', (e) => { state.whisperDict = e.target.value.trim(); savePrefs(); });
+
+    $('btnMobPickBeatBgm').addEventListener('click', () => $('fileMobBeatBgm').click());
+    $('fileMobBeatBgm').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      state.beatBgmFile = f; $('lblMobBeatBgm').textContent = f.name; e.target.value = '';
+    });
+    $('btnMobRunBeatSync').addEventListener('click', async () => {
+      if (!state.media.length) { toast('Nạp video/ảnh ở tab Nguồn trước!'); return; }
+      if (!state.beatBgmFile) { toast('Hãy chọn 1 file nhạc MP3/WAV trước!'); return; }
+      const box = $('outMobBeatSync'); box.style.display = 'block'; box.textContent = 'Đang dò BPM & cắt khớp nhịp nhạc...';
+      try {
+        if (EditorLo.BRollAnalyzer) await EditorLo.BRollAnalyzer.analyzeAllClips(state.media);
+        const info = await EditorLo.ProTools.detectBeatsFromFile(state.beatBgmFile, 75);
+        const built = EditorLo.ProTools.buildBeatSyncScenes(state, info, Number($('selectMobBeatsPerCut').value || 2), 45);
+        state.scenes = built.scenes;
+        state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
+        state.playhead = 0;
+        renderScenes(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true);
+        box.textContent = `Xong! BPM: ${built.bpm} · ${built.scenes.length} cảnh · ${built.totalSec}s. Chuyển sang tab Xem/Xuất để xem & gửi CapCut!`;
+        toast(`Beat-Sync xong (${built.bpm} BPM, ${built.scenes.length} cảnh)!`);
+      } catch (err) { box.textContent = `Lỗi: ${err.message}`; }
+    });
+
+    $('btnMobLearnEdits').addEventListener('click', () => {
+      try {
+        const res = EditorLo.ProTools.learnFromCurrentTimeline(state);
+        renderMobEditMemStatus();
+        const dTxt = res.diffSummary ? ` · Bỏ ${res.diffSummary.removed}/Thêm ${res.diffSummary.added}/Trim ${res.diffSummary.trimmed}` : ''; const tTxt = res.entry.samples >= 2 ? 'ĐÃ XÁC NHẬN' : 'Cần >=2 lần'; toast(`Đã học (${res.mode} · ${tTxt}${dTxt})!`);
+      } catch (err) { toast(err.message); }
+    });
+
+    $('btnMobRunHl').addEventListener('click', () => {
+      const list = $('mobHlList');
+      try {
+        state.mobHighlights = EditorLo.ProTools.extractHighlightsFromScenes(state, Number($('selectMobHlCount').value || 3), Number($('selectMobHlSec').value || 45));
+        list.innerHTML = state.mobHighlights.map((h, i) => `
+          <div class="pro-hl-item">
+            <span><strong>#${h.index}</strong> ${escapeHtml(h.rangeLabel)} (${h.durationSec}s)</span>
+            <button class="btn btn-xs btn-green" data-hlidx="${i}">Nạp 9:16</button>
+          </div>`).join('');
+        list.querySelectorAll('button[data-hlidx]').forEach((btn) => btn.addEventListener('click', () => {
+          const h = state.mobHighlights[Number(btn.dataset.hlidx)];
+          if (!h) return;
+          state.aspect = '9:16'; state.projectName = h.name; state.scenes = h.scenes;
+          state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null; state.playhead = 0;
+          $('selectAspect').value = '9:16'; $('inputProjectName').value = h.name;
+          syncCanvasAspect(); renderScenes(); refreshQC(); syncVideoSourceAndDraw(true); savePrefs();
+          toast(`Đã nạp ${h.name} (9:16) — mở Xem/Xuất để xuất sang CapCut!`);
+        }));
+        toast(`Đã tách ${state.mobHighlights.length} Highlight 9:16!`);
+      } catch (err) { list.innerHTML = `<div class="muted-note" style="color:var(--red);">${escapeHtml(err.message)}</div>`; }
+    });
+
+    $('btnMobRunYtPkg').addEventListener('click', () => {
+      const box = $('outMobYtPkg'); box.style.display = 'block';
+      box.textContent = EditorLo.ProTools.generateYoutubePackageMobile(state);
+      toast('Đã tạo gói đăng YouTube!');
+    });
+    $('btnMobCopyYtPkg').addEventListener('click', async () => {
+      const t = $('outMobYtPkg').textContent.trim();
+      if (!t) { toast('Hãy bấm Tạo gói YouTube trước.'); return; }
+      try { await navigator.clipboard.writeText(t); toast('Đã sao chép gói YouTube!'); }
+      catch (_) { openCodeModal('Gói đăng YouTube', t, `${state.projectName}_youtube.txt`); }
+    });
+
+    $('btnMobSyncA').addEventListener('click', () => $('fileMobSyncA').click());
+    $('btnMobSyncB').addEventListener('click', () => $('fileMobSyncB').click());
+    const updSyncLbl = () => { $('lblMobSyncFiles').textContent = `Chính: ${state.syncFileA ? state.syncFileA.name : '--'} | Phụ: ${state.syncFileB ? state.syncFileB.name : '--'}`; };
+    $('fileMobSyncA').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) { state.syncFileA = f; updSyncLbl(); } e.target.value = ''; });
+    $('fileMobSyncB').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) { state.syncFileB = f; updSyncLbl(); } e.target.value = ''; });
+    $('btnMobRunSync').addEventListener('click', async () => {
+      if (!state.syncFileA || !state.syncFileB) { toast('Hãy chọn đủ File chính và File phụ!'); return; }
+      const box = $('outMobSync'); box.style.display = 'block'; box.textContent = 'Đang so sóng âm 2 file...';
+      try {
+        const r = await EditorLo.ProTools.syncTwoAudioFiles(state.syncFileA, state.syncFileB);
+        box.textContent = `Độ lệch: ${r.offsetMs}ms (${r.offsetSec}s) · Tin cậy: ${r.confidencePct}%\n${r.explain}`;
+        toast(`Khớp sóng âm xong: lệch ${r.offsetMs}ms!`);
+      } catch (err) { box.textContent = `Lỗi: ${err.message}`; }
+    });
+
+    $('btnMobExportXml').addEventListener('click', async () => {
+      try {
+        const xml = EditorLo.ProTools.buildPremiereXmlMobile(state);
+        const safe = (state.projectName || 'EditorLo_Mobile').replace(/[<>:"/\\|?*]+/g, '_');
+        await EditorLo.NativeBridge.saveOrShareBlob(`${safe}_timeline.xml`, new Blob([xml], { type: 'application/xml;charset=utf-8' }), 'Timeline XML (DaVinci / Premiere)', `${safe}_timeline.xml`);
+        toast(`Đã xuất ${safe}_timeline.xml!`);
+      } catch (err) { toast(err.message); }
+    });
+
+    initPwaUpdater();
+
+    // v2.8 Mobile Smart Workflow + Top 3 Upgrades
+
+    // v2.9 Mobile Personal SFX Library & Peak-Aligned Stem Exporter
+    $('chkMobSfxPeak').addEventListener('change', (e) => {
+      state.sfxPeakAlign = e.target.checked;
+      savePrefs();
+      toast(state.sfxPeakAlign ? 'Đã bật Canh đỉnh sóng âm (Peak-Aligned SFX)!' : 'Đã tắt canh đỉnh SFX.');
+    });
+    $('btnMobImportSfx').addEventListener('click', () => $('fileMobImportSfx').click());
+    $('fileMobImportSfx').addEventListener('change', async (e) => {
+      const files = e.target.files;
+      if (!files || !files.length) return;
+      $('lblMobSfxStats').textContent = 'Đang giải mã sóng âm & đo đỉnh peak...';
+      try {
+        const added = await EditorLo.AudioEngine.importPersonalSfxFiles(files);
+        state.personalSfx = (state.personalSfx || []).concat(added);
+        $('lblMobSfxStats').textContent = `Kho SFX cá nhân: ${state.personalSfx.length} mẫu sẵn sàng (vừa nhập +${added.length}, đã đo đỉnh peak tự động).`;
+        toast(`Đã nhập +${added.length} mẫu SFX cá nhân!`);
+      } catch (err) {
+        $('lblMobSfxStats').textContent = 'Lỗi nhập SFX: ' + err.message;
+      }
+      e.target.value = '';
+    });
+    $('btnMobClearSfx').addEventListener('click', () => {
+      state.personalSfx = [];
+      $('lblMobSfxStats').textContent = 'Kho SFX cá nhân: 0 mẫu (đã quay về bộ mặc định).';
+      toast('Đã xóa kho SFX tạm trong phiên này.');
+    });
+    $('btnMobExportSfxWav').addEventListener('click', async () => {
+      const totalDur = (state.scenes || []).reduce((m, s) => Math.max(m, (Number(s.start) || 0) + (Number(s.duration) || 0)), 0);
+      if (!totalDur) { toast('Timeline đang trống — hãy dựng video trước.'); return; }
+      const res = EditorLo.AudioEngine.mixMobileSfxStemWav(state.scenes, totalDur, state);
+      if (!res || !res.wavBlob) { toast('Timeline chưa có sự kiện SFX nào.'); return; }
+      const safe = (state.projectName || 'EditorLo_Mobile').replace(/[<>:"/\\|?*]+/g, '_');
+      await EditorLo.NativeBridge.saveOrShareBlob(`${safe}_SFX.wav`, res.wavBlob, 'Track SFX riêng (Peak-Aligned)', `${safe}_SFX.wav`);
+      toast(`Đã xuất ${safe}_SFX.wav (${res.placed} hiệu ứng, đã canh đỉnh peak)!`);
+    });
+
+    $('chkMobJudge2Pass').addEventListener('change', (e) => { state.judge2Pass = e.target.checked; savePrefs(); toast(state.judge2Pass ? 'Đã bật Soi chéo Judge (Vòng 2)!' : 'Đã tắt Soi chéo Judge (chạy 1 vòng nhanh).'); });
+
+    let _mobRec = null;
+    $('btnMobVoiceMic').addEventListener('click', () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { $('inputMobVoiceCmd').focus(); toast('Thiết bị không bật mic trực tiếp — hãy gõ lệnh vào ô rồi bấm Chạy.'); return; }
+      if (_mobRec) { try { _mobRec.stop(); } catch (_) {} _mobRec = null; return; }
+      const rec = new SR(); rec.lang = 'vi-VN'; rec.interimResults = false; _mobRec = rec;
+      toast('Đang nghe lệnh tiếng Việt...');
+      rec.onresult = (ev) => { const sp = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : ''; if (sp) { $('inputMobVoiceCmd').value = sp; runMobQuickCommand(); } };
+      rec.onerror = () => toast('Không thu được giọng nói — bạn có thể gõ trực tiếp.');
+      rec.onend = () => { _mobRec = null; };
+      try { rec.start(); } catch (_) { _mobRec = null; }
+    });
+    $('btnMobVoiceRun').addEventListener('click', runMobQuickCommand);
+    $('inputMobVoiceCmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') runMobQuickCommand(); });
+
+    $('btnMobPickColorRef').addEventListener('click', () => $('fileMobColorRef').click());
+    $('btnMobPickSubjRef').addEventListener('click', () => $('fileMobSubjRef').click());
+    $('fileMobColorRef').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      try { state.refRoles.colorImage = await EditorLo.SmartWorkflow.resizeImageFileToDataUrl(f); renderMobRefRoles(); toast('Đã gắn Ảnh Tông Màu mẫu!'); } catch (err) { toast(err.message); }
+      e.target.value = '';
+    });
+    $('fileMobSubjRef').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      try { state.refRoles.subjectImage = await EditorLo.SmartWorkflow.resizeImageFileToDataUrl(f); renderMobRefRoles(); toast('Đã gắn Ảnh Bố Cục mẫu!'); } catch (err) { toast(err.message); }
+      e.target.value = '';
+    });
+    $('btnMobClearRoleRefs').addEventListener('click', () => { state.refRoles = { colorImage: null, subjectImage: null }; renderMobRefRoles(); toast('Đã gỡ ảnh tham chiếu vai trò.'); });
+
+    $('btnMobRefreshBroll').addEventListener('click', async () => {
+      if (EditorLo.BRollAnalyzer && state.media.length) await EditorLo.BRollAnalyzer.analyzeAllClips(state.media);
+      renderMobBrollPicker();
+      toast('Đã cập nhật điểm chất lượng B-Roll!');
+    });
+
+    $('btnMobTidyScenes').addEventListener('click', () => {
+      const res = EditorLo.SmartWorkflow.tidyMobileScenes(state);
+      if (!res.ok) { toast(res.error); return; }
+      state.scenes = res.scenes;
+      state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
+      state.playhead = 0;
+      renderScenes(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true);
+      toast(res.summary);
+    });
+
+    $('btnMobAutoChain').addEventListener('click', async () => {
+      if (!state.media.length) { toast('Hãy nạp video/ảnh ở tab Nguồn trước!'); return; }
+      const box = $('outMobChain'); box.style.display = 'block';
+      setMobStatus('RUNNING', 'Đang chạy Auto Chain...');
+      const logs = [];
+      try {
+        box.textContent = '[1/4] Đang dựng video tự động...';
+        await runAutoEdit(Boolean(state.geminiApiKey && state.geminiApiKey.trim()));
+        logs.push('[OK] Đã dựng timeline chính (' + state.scenes.length + ' cảnh)');
+        box.textContent = logs.join('\n') + '\n[2/4] Đang dọn gọn Timeline (Tidy up)...';
+        const td = EditorLo.SmartWorkflow.tidyMobileScenes(state);
+        if (td.ok) { state.scenes = td.scenes; renderScenes(); refreshQC(); logs.push('[OK] ' + td.summary); }
+        box.textContent = logs.join('\n') + '\n[3/4] Đang tạo Gói đăng YouTube...';
+        const yt = EditorLo.ProTools.generateYoutubePackageMobile(state);
+        $('outMobYtPkg').style.display = 'block'; $('outMobYtPkg').textContent = yt;
+        logs.push('[OK] Đã tạo Gói đăng YouTube (Chapters + 5 tiêu đề)');
+        try {
+          const hls = EditorLo.ProTools.extractHighlightsFromScenes(state, 3, 45);
+          state.mobHighlights = hls;
+          logs.push('[OK] Tìm thấy ' + hls.length + ' đoạn Highlight 9:16 (xem mục 5 bên dưới)');
+        } catch (he) { logs.push('[INFO] Tách 9:16: ' + he.message); }
+        box.textContent = logs.join('\n') + '\nHOÀN TẤT — Mở tab Xem/Xuất để gửi CapCut hoặc xuất Video!';
+        setMobStatus('DONE', 'Auto Chain hoàn tất');
+        toast('HOÀN TẤT Auto Chain trên điện thoại!');
+      } catch (err) {
+        setMobStatus('NEEDS_REVIEW', err.message);
+        box.textContent = logs.concat(['[LỖI] ' + err.message]).join('\n');
+      }
+    });
+
 
     // Color & LUT
     $('btnAutoGrade').addEventListener('click', runAutoGrade);

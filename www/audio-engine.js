@@ -213,8 +213,151 @@
     return { wavBytes: encodeWavPCM16(out, sr), duration: dur };
   }
 
+
+  const MOB_ALIAS_MOTION = {
+    pop: 'word', ding: 'word', cutlin: 'word', click: 'word', ui_hint: 'word',
+    wrong_soft: 'end', swish: 'whoosh', whoosh: 'whoosh', swipe: 'whoosh', wipe: 'whoosh',
+    flick: 'whoosh', zoom: 'whoosh', riser: 'buildup', rise: 'buildup', buildup: 'buildup',
+    hit: 'impact', impact: 'impact', lock: 'impact', camera: 'mechanical', shutter: 'mechanical',
+    mechanical: 'mechanical', spark: 'spark', shine: 'shine', typing: 'typing', count: 'count',
+    clock: 'clock', bounce: 'bounce', cinematic: 'cinematic'
+  };
+
+  function measurePeakSec(samples, sr) {
+    if (!samples || !samples.length) return 0;
+    let maxA = 0, peakIdx = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const a = Math.abs(samples[i]);
+      if (a > maxA) { maxA = a; peakIdx = i; }
+    }
+    return Number((peakIdx / Math.max(1, sr || 22050)).toFixed(4));
+  }
+
+  function classifyMobileSfxName(name, durSec) {
+    const s = String(name || '').toLowerCase();
+    if (/whoosh|swoosh|swipe|swish|luot|vuot|whip|flick|zoom|wipe/.test(s)) return 'whoosh';
+    if (/impact|hit|slam|boom|punch|lock|sub|drop/.test(s)) return 'impact';
+    if (/rise|riser|buildup|swell|dang/.test(s)) return 'buildup';
+    if (/camera|shutter|mechanical|man trap|may anh|focus/.test(s)) return 'mechanical';
+    if (/clock|timer|dong ho/.test(s)) return 'clock';
+    if (/typing|keyboard|ban phim/.test(s)) return 'typing';
+    if (/count|coin|cash|dem so/.test(s)) return 'count';
+    if (/shine|spark|magic|lap lanh/.test(s)) return 'spark';
+    if (/bounce|spring|lo xo/.test(s)) return 'bounce';
+    if (/cinematic|epic|open|intro/.test(s)) return 'cinematic';
+    if (/pop|click|tap|tick|ding|cutlin|word|cham|tach/.test(s)) return 'word';
+    return durSec <= 0.35 ? 'word' : 'whoosh';
+  }
+
+  async function importPersonalSfxFiles(fileList) {
+    const AudioCtx = global.AudioContext || global.webkitAudioContext;
+    if (!AudioCtx) throw new Error('Trình duyệt không hỗ trợ Web Audio API.');
+    const ctx = new AudioCtx();
+    const imported = [];
+    try {
+      for (const f of Array.from(fileList || [])) {
+        if (!f || f.size > 15 * 1024 * 1024) continue;
+        try {
+          const ab = await f.arrayBuffer();
+          const dec = await ctx.decodeAudioData(ab.slice(0));
+          const sr = dec.sampleRate || 44100;
+          if (dec.duration > 8.5) continue; // skip long music tracks (>8.5s)
+          const ch0 = dec.getChannelData(0);
+          const mono = new Float32Array(ch0.length);
+          if (dec.numberOfChannels > 1) {
+            const ch1 = dec.getChannelData(1);
+            for (let i = 0; i < ch0.length; i++) mono[i] = 0.5 * (ch0[i] + ch1[i]);
+          } else {
+            mono.set(ch0);
+          }
+          const peakSec = measurePeakSec(mono, sr);
+          const motion = classifyMobileSfxName(f.name, dec.duration);
+          imported.push({
+            id: 'U_' + Math.random().toString(36).slice(2, 10),
+            name: f.name.replace(/\.[^.]+$/, ''),
+            motion,
+            samples: mono,
+            sampleRate: sr,
+            duration: Number(dec.duration.toFixed(3)),
+            peakSec
+          });
+        } catch (_) {}
+      }
+    } finally {
+      try { await ctx.close(); } catch (_) {}
+    }
+    return imported;
+  }
+
+  function resolveMobileSfxSample(sfxId, personalList, usedMap, sampleRate = 22050) {
+    const alias = String(sfxId || 'pop').toLowerCase().trim();
+    const wantedMotion = MOB_ALIAS_MOTION[alias] || alias;
+    const pool = Array.isArray(personalList) ? personalList : [];
+    const used = usedMap || {};
+
+    let best = null, bestScore = -1e9;
+    for (const item of pool) {
+      if (item.motion !== wantedMotion && !(wantedMotion === 'word' && item.duration <= 0.35)) continue;
+      let sc = item.motion === wantedMotion ? 3.0 : 1.0;
+      if (item.name.toLowerCase().includes(alias)) sc += 3.0;
+      sc -= Math.min(2.5, (used[item.id] || 0) * 0.6);
+      if (sc > bestScore) { bestScore = sc; best = item; }
+    }
+    if (best) {
+      used[best.id] = (used[best.id] || 0) + 1;
+      return { samples: best.samples, sampleRate: best.sampleRate, peakSec: best.peakSec, name: best.name, source: 'personal' };
+    }
+    const syn = synthesizeSfxSamples(alias, sampleRate);
+    return {
+      samples: syn.samples,
+      sampleRate: syn.sampleRate,
+      peakSec: measurePeakSec(syn.samples, syn.sampleRate),
+      name: alias,
+      source: 'builtin'
+    };
+  }
+
+  function mixMobileSfxStemWav(scenes, totalDurSec, state) {
+    const sr = 22050;
+    const dur = Math.max(2, Math.min(300, Number(totalDurSec) || 10));
+    const totalLen = Math.floor(dur * sr);
+    const out = new Float32Array(totalLen);
+    const used = {};
+    const peakOn = state.sfxPeakAlign !== false;
+    let placed = 0;
+
+    for (const sc of (scenes || [])) {
+      if (!sc.sfx || sc.sfx === 'none') continue;
+      const res = resolveMobileSfxSample(sc.sfx, state.personalSfx, used, sr);
+      if (!res || !res.samples || !res.samples.length) continue;
+      // Resample simply if personal WAV sampleRate differs from 22050
+      const ratio = res.sampleRate / sr;
+      const outLen = Math.max(1, Math.floor(res.samples.length / ratio));
+      const leadSec = peakOn ? Math.min(res.peakSec || 0, 0.75) : 0;
+      const startSec = Math.max(0, (Number(sc.start) || 0) - leadSec);
+      const startIdx = Math.floor(startSec * sr);
+      const gain = 0.42;
+      for (let j = 0; j < outLen; j++) {
+        const dstI = startIdx + j;
+        if (dstI < 0 || dstI >= totalLen) continue;
+        const srcI = Math.min(res.samples.length - 1, Math.floor(j * ratio));
+        const fade = Math.min(1, j / 24, (outLen - 1 - j) / 80);
+        out[dstI] += res.samples[srcI] * fade * gain;
+      }
+      placed++;
+    }
+    if (!placed) return null;
+    // Soft tanh limiter prevents digital clipping when SFX overlap
+    for (let i = 0; i < totalLen; i++) {
+      const v = out[i];
+      if (Math.abs(v) > 0.88) out[i] = Math.sign(v) * (0.88 + 0.09 * Math.tanh((Math.abs(v) - 0.88) / 0.09));
+    }
+    return { wavBlob: new Blob([encodeWavPCM16(out, sr)], { type: 'audio/wav' }), placed };
+  }
+
   EditorLo.AudioEngine = {
     SFX_CATALOG, ensureAudioContext, applyEdgeFades30ms, encodeWavPCM16,
-    analyzeMediaAudio, synthesizeSfxSamples, previewSfx, synthesizeFlowBgm
+    analyzeMediaAudio, synthesizeSfxSamples, previewSfx, synthesizeFlowBgm,
+    measurePeakSec, importPersonalSfxFiles, resolveMobileSfxSample, mixMobileSfxStemWav
   };
 })(window);

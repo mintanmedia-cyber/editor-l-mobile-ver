@@ -1,0 +1,6 @@
+{
+  "version": "2.9.0",
+  "released": "2026-12-24",
+  "build": "20261224-v2.9.0",
+  "notes": "Nâng cấp lõi SFX thông minh (v2.9): Nhập kho SFX cá nhân trên điện thoại, tự đo đỉnh sóng âm (Peak-Aligned Anchor), chống lặp ngữ cảnh, soft limiter chống rè và xuất riêng track SFX.wav."
+}

@@ -13,8 +13,8 @@ xcodebuild $TARGET_FLAG -scheme App -configuration Release -sdk iphoneos \
   CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
   DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" build
 APP_PATH=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -n 1)
-rm -rf Payload EditorLo-v2.3.0-iOS-Unsigned.ipa
+rm -rf Payload EditorLo-v2.9.0-iOS-Unsigned.ipa
 mkdir -p Payload
 cp -R "$APP_PATH" Payload/EditorLo.app
-zip -r EditorLo-v2.3.0-iOS-Unsigned.ipa Payload
-echo "Done: ios/App/EditorLo-v2.3.0-iOS-Unsigned.ipa"
+zip -r EditorLo-v2.9.0-iOS-Unsigned.ipa Payload
+echo "Done: ios/App/EditorLo-v2.9.0-iOS-Unsigned.ipa"

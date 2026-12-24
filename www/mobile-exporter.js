@@ -62,7 +62,16 @@
         vidGain = audioCtx.createGain();
         vidGain.gain.value = 1.0;
         mediaSrc.connect(vidGain);
-        vidGain.connect(destNode);
+        if (state.voiceClean) {
+          const hp = audioCtx.createBiquadFilter();
+          hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
+          const comp = audioCtx.createDynamicsCompressor();
+          comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3;
+          comp.attack.value = 0.015; comp.release.value = 0.18;
+          vidGain.connect(hp); hp.connect(comp); comp.connect(destNode);
+        } else {
+          vidGain.connect(destNode);
+        }
       }
     } catch (_) {
       audioCtx = null;
@@ -121,15 +130,16 @@
         // Play SFX at scene start if enabled
         if (state.sfxMode !== 'none' && state.enableSfx && sc.sfx && sc.sfx !== 'none' && audioCtx && destNode && EditorLo.AudioEngine) {
           try {
-            const s = EditorLo.AudioEngine.synthesizeSfxSamples(sc.sfx, 22050);
+            const s = EditorLo.AudioEngine.resolveMobileSfxSample(sc.sfx, state.personalSfx, sfxUsedMap, 22050);
             const ab = audioCtx.createBuffer(1, s.samples.length, s.sampleRate);
             ab.copyToChannel(s.samples, 0);
             const sfxSrc = audioCtx.createBufferSource();
             sfxSrc.buffer = ab;
             const g = audioCtx.createGain();
-            g.gain.value = 0.38;
+            g.gain.value = 0.42;
             sfxSrc.connect(g); g.connect(destNode);
-            sfxSrc.start();
+            const skipLead = (state.sfxPeakAlign !== false && s.peakSec > 0.04 && ab.duration > s.peakSec + 0.08) ? Math.min(s.peakSec * 0.65, 0.25) : 0;
+            sfxSrc.start(audioCtx.currentTime, skipLead);
           } catch (_) {}
         }
 

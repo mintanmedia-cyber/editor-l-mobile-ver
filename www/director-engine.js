@@ -3,10 +3,10 @@
   const EditorLo = (global.EditorLo = global.EditorLo || {});
   const FILLER_REGEX = /\b(ừm+|ờm+|à+|ờ+|umm+|uh+|uhh+|er+|ah+|kiểu như|thì là mà|nói chung là)\b/gi;
 
-  const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+  const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
   const GEMINI_MODELS = [
-    { id: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen (Gemini 4 · Free & Paid · Đạo diễn mạnh)' },
-    { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Gemini 3.8 Flash · Free & Paid · Nhanh)' },
+    { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Mặc định · Siêu nhanh 5-15s, ổn định)' },
+    { id: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen (Gemini 4 · Suy luận sâu)' },
     { id: 'gemini-4-neon', label: 'gemini-4-neon (Gemini 4 Neon · Paid · Đa phương thức cao cấp)' },
     { id: 'gemini-4-argon', label: 'gemini-4-argon (Gemini 4 Argon · Paid)' },
     { id: 'gemini-4-carbon', label: 'gemini-4-carbon (Gemini 4 Carbon · Paid)' },
@@ -254,8 +254,8 @@
     }).join('\n') || '  (Chưa nạp clip nào)';
 
     const header = targetMode === 'ai_agent'
-      ? `# Editor Lỏ v2.3 Mobile × AI Agent (${agentLabel}) — LỆNH ĐẠO DIỄN DỰNG VIDEO (CAedit Real Schema + video-use)`
-      : `SYSTEM ROLE: Editor Lỏ v2.3 — CapCut AutoEdit Director AI (Pure CapCut Native + video-use 6 Hard Rules)`;
+      ? `# Editor Lỏ v2.8 Mobile × AI Agent (${agentLabel}) — LỆNH ĐẠO DIỄN DỰNG VIDEO (CAedit Real Schema + video-use)`
+      : `SYSTEM ROLE: Editor Lỏ v2.8 — CapCut AutoEdit Director AI (Pure CapCut Native + video-use 6 Hard Rules)`;
 
     const scriptNote = state.noScriptMode
       ? `CHẾ ĐỘ KHÔNG CẦN KỊCH BẢN — Dựng hoàn toàn theo Bộ Chủ Đề "${pack.name}" (${pack.subtitle}).`
@@ -272,7 +272,7 @@ THÔNG TIN DỰ ÁN:
 DANH SÁCH MEDIA GỐC:
 ${mediaLines}
 
-${EditorLo.RefVideoEngine ? EditorLo.RefVideoEngine.formatRefPromptBlock(state.refBlueprint) : ''}
+${EditorLo.RefVideoEngine ? EditorLo.RefVideoEngine.formatRefPromptBlock(state.refBlueprint) : ''}${EditorLo.ProTools ? EditorLo.ProTools.formatWhisperDictBlock(state.whisperDict) : ''}${EditorLo.ProTools ? EditorLo.ProTools.formatEditMemoryBlock(packId) : ''}${EditorLo.SmartWorkflow ? EditorLo.SmartWorkflow.formatRefRolesBlock(state.refRoles) : ''}${EditorLo.SmartWorkflow ? EditorLo.SmartWorkflow.formatBrollSelectionBlock(state.media) : ''}
 CHÍNH SÁCH FONT / CHỐNG CHÌM CHỮ / SFX:
 - Font chữ: ${state.fontOverride && state.fontOverride !== 'auto' ? state.fontOverride : 'Đa dạng font CapCut Việt hóa (iCiel Panton, Oswald, Montserrat, Be Vietnam Pro, Quicksand, Playfair Display, Anton...)'}
 - Chống chìm chữ: ${state.textContrast === 'high_box' ? 'BẮT BUỘC nền hộp tối mờ chống chìm chữ vào nền' : (state.textContrast === 'strong_outline' ? 'Viền đen dày + bóng đổ sâu' : 'Chữ sạch gọn')}
@@ -450,9 +450,23 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
   }
 
   // Call Gemini API (NO deprecated temperature param, 300s timeout, attaches Contact Sheet JPEG)
-  async function callGeminiDirectorApi(state, apiKey, modelName, contactSheetDataUrl) {
+  async function callGeminiDirectorApi(state, apiKey, modelName, contactSheetDataUrl, onTick = null) {
     const prompt = buildDirectorPrompt(state, 'ai_chat');
     const parts = [];
+    if (state.refRoles && state.refRoles.colorImage && state.refRoles.colorImage.dataUrl) {
+      const b64c = state.refRoles.colorImage.dataUrl.split(',')[1];
+      if (b64c) {
+        parts.push({ text: '[IMAGE REF 1 — TÔNG MÀU MẪU]: Chỉ tham khảo sắc độ & độ tương phản từ ảnh này.' });
+        parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64c } });
+      }
+    }
+    if (state.refRoles && state.refRoles.subjectImage && state.refRoles.subjectImage.dataUrl) {
+      const b64s = state.refRoles.subjectImage.dataUrl.split(',')[1];
+      if (b64s) {
+        parts.push({ text: '[IMAGE REF 2 — CHỦ THỂ & BỐ CỤC MẪU]: Tham khảo góc quay & bố cục từ ảnh này.' });
+        parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64s } });
+      }
+    }
     if (contactSheetDataUrl && contactSheetDataUrl.startsWith('data:image/')) {
       const [meta, b64] = contactSheetDataUrl.split(',');
       const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
@@ -460,33 +474,74 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
     }
     parts.push({ text: prompt });
 
-    const model = migrateDeprecatedModel(modelName || DEFAULT_GEMINI_MODEL);
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 300000) : null;
-    try {
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: ctrl ? ctrl.signal : undefined,
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: { responseMimeType: 'application/json' }
-        })
-      });
-      if (!resp.ok) {
-        const errTxt = await resp.text().catch(() => '');
-        throw new Error(`Gemini API HTTP ${resp.status}: ${errTxt.slice(0, 180)}`);
+    const primary = migrateDeprecatedModel(modelName || DEFAULT_GEMINI_MODEL);
+    const fallbackOrder = [primary, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']
+      .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+    let lastErr = null;
+    for (let i = 0; i < fallbackOrder.length; i++) {
+      const model = fallbackOrder[i];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 120000) : null;
+      const t0 = Date.now();
+      const hb = typeof onTick === 'function' ? setInterval(() => onTick(model, Math.floor((Date.now() - t0) / 1000)), 1500) : null;
+      try {
+        if (typeof onTick === 'function') onTick(model, 0);
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl ? ctrl.signal : undefined,
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => '');
+          lastErr = new Error(`Gemini HTTP ${resp.status} (${model}): ${errTxt.slice(0, 140)}`);
+          if ([400, 404, 429, 503].includes(resp.status) && i + 1 < fallbackOrder.length) continue;
+          throw lastErr;
+        }
+        const data = await resp.json();
+        const outText = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+          ? data.candidates[0].content.parts.map((p) => p.text || '').join('\n')
+          : '';
+        if (outText) {
+          if (state && state.judge2Pass && EditorLo.SmartWorkflow && typeof EditorLo.SmartWorkflow.buildJudge2PassPrompt === 'function') {
+            try {
+              if (typeof onTick === 'function') onTick(model + ' [Soi chéo Vòng 2]', 0);
+              const jPrompt = EditorLo.SmartWorkflow.buildJudge2PassPrompt(outText, state.themePackId || 'review');
+              const jResp = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ role: 'user', parts: [{ text: jPrompt }] }],
+                  generationConfig: { responseMimeType: 'application/json' }
+                })
+              });
+              if (jResp.ok) {
+                const jData = await jResp.json();
+                const jTxt = jData && jData.candidates && jData.candidates[0] && jData.candidates[0].content && jData.candidates[0].content.parts
+                  ? jData.candidates[0].content.parts.map((p) => p.text || '').join('\n')
+                  : '';
+                if (jTxt && jTxt.includes('"timeline"')) return jTxt;
+              }
+            } catch (_) { /* Graceful fallback to Pass 1 draft */ }
+          }
+          return outText;
+        }
+        lastErr = new Error(`Gemini (${model}) trả về rỗng.`);
+      } catch (err) {
+        lastErr = err;
+        if (i + 1 < fallbackOrder.length) continue;
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (hb) clearInterval(hb);
       }
-      const data = await resp.json();
-      const outText = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
-        ? data.candidates[0].content.parts.map((p) => p.text || '').join('\n')
-        : '';
-      if (!outText) throw new Error('Gemini API trả về nội dung rỗng.');
-      return outText;
-    } finally {
-      if (timer) clearTimeout(timer);
     }
+    throw lastErr || new Error('Không gọi được Gemini API.');
   }
 
   function runSelfQC(state) {
@@ -540,7 +595,7 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
     const vfGrade = EditorLo.ColorLutEngine.buildFfmpegFilterChain(state.colorGrade);
     const marginV = state.aspect === '9:16' && state.safeZone916 ? 90 : 35;
     const edl = {
-      generator: 'Editor Lo v2.3 Mobile (CAedit Real Schema + video-use)',
+      generator: 'Editor Lo v2.8 Mobile (CAedit Real Schema + video-use)',
       project: state.projectName, aspect: state.aspect, no_script_mode: Boolean(state.noScriptMode),
       theme_pack: state.themePackId, gemini_model: state.geminiModel, caption_mode: state.captionMode,
       hard_rules: { audio_fade_ms: 30, subtitles_last: true, lossless_concat: true, vertical_safe_margin_v: marginV },
@@ -550,7 +605,7 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
         return { index: i + 1, source: m ? m.name : `clip_${i + 1}.mp4`, source_start: sc.sourceStart, duration: sc.duration, output_start: sc.start, track: sc.track || 'a_roll', text_role: sc.textRole || 'emphasis_caption', sfx: sc.sfx || 'none', subtitle: sc.subtitle || '' };
       })
     };
-    const lines = ['#!/usr/bin/env bash', '# Generated by Editor Lo v2.3 Mobile — video-use 6 Hard Rules', 'set -euo pipefail', 'mkdir -p _segs', ': > _segs/list.txt'];
+    const lines = ['#!/usr/bin/env bash', '# Generated by Editor Lo v2.8 Mobile — video-use 6 Hard Rules', 'set -euo pipefail', 'mkdir -p _segs', ': > _segs/list.txt'];
     scenes.forEach((sc, i) => {
       const m = mediaMap.get(sc.mediaId), srcName = m ? m.name : `clip_${i + 1}.mp4`;
       const dur = Math.max(0.25, Number(sc.duration) || 1), fadeOutStart = Math.max(0, dur - 0.03).toFixed(3);
@@ -568,7 +623,7 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
     const pack = EditorLo.ThemePacks.getPack(state.themePackId === 'auto' ? 'review' : state.themePackId);
     const totalDur = (state.scenes || []).reduce((mx, s) => Math.max(mx, s.start + s.duration), 0);
     const lines = [
-      `# ${state.projectName} — Session Memory (Editor Lỏ v2.3 Mobile)`, '',
+      `# ${state.projectName} — Session Memory (Editor Lỏ v2.8 Mobile)`, '',
       `- **Cập nhật:** ${new Date().toLocaleString('vi-VN')}`,
       `- **Model Gemini:** \`${state.geminiModel}\``,
       `- **Chế độ kịch bản:** ${state.noScriptMode ? 'Không cần kịch bản (Theo Bộ Chủ Đề)' : 'Có kịch bản / Brief'}`,
