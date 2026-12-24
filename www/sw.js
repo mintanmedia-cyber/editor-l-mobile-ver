@@ -1,9 +1,9 @@
-const CACHE_NAME = 'editor-lo-mobile-v2.9.0';
+const CACHE_NAME = 'editor-lo-mobile-v3.0.0.1';
 const CORE_ASSETS = [
   './', './index.html', './styles.css', './manifest.json', './version.json',
   './capcut-template-bundle.js', './theme-packs.js', './audio-engine.js',
   './color-lut-engine.js', './broll-analyzer.js', './ref-video-engine.js',
-  './pro-tools.js', './smart-workflow.js', './director-engine.js', './capcut-engine.js',
+  './pro-tools.js', './smart-workflow.js', './director-engine.js', './ai-agent-engine.js', './capcut-engine.js',
   './mobile-exporter.js', './native-bridge.js', './app.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];

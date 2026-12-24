@@ -90,6 +90,13 @@
 
     openCapCutMobileApp() {
       try {
+        const ua = navigator.userAgent || '';
+        if (/android/i.test(ua)) {
+          // Android Intent opens CapCut Global (com.lemon.lvoverseas) reliably from WebView/Chrome
+          window.location.href = 'intent://#Intent;package=com.lemon.lvoverseas;scheme=capcut;end';
+          setTimeout(() => { try { window.location.href = 'capcut://'; } catch (_) {} }, 600);
+          return;
+        }
         window.location.href = 'capcut://';
       } catch (_) {}
     },

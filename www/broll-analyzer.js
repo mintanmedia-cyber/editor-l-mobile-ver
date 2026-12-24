@@ -12,10 +12,12 @@
       cleanWindows: [{ start: 0, end: Math.min(dur, targetWinSec), score: 65 }],
       failZones: []
     };
-    if (!mediaItem || mediaItem.type !== 'video' || !mediaItem.objectUrl || dur < 1.8) return fallback;
+    if (!mediaItem || mediaItem.type !== 'video' || !mediaItem.objectUrl || mediaItem.playable === false || dur < 1.8) return fallback;
 
     const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.preload = 'auto';
+    v.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+    document.body.appendChild(v);
     const w = 80, h = 45;
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
@@ -23,10 +25,15 @@
 
     try {
       await new Promise((res, rej) => {
-        v.onloadeddata = res;
-        v.onerror = () => rej(new Error('video load failed'));
-        setTimeout(() => rej(new Error('timeout')), 2500);
+        let settled = false;
+        const ok = () => { if (!settled) { settled = true; res(); } };
+        const fail = (e) => { if (!settled) { settled = true; rej(e); } };
+        v.onloadeddata = ok;
+        v.oncanplay = ok;
+        v.onerror = () => fail(new Error('video load failed'));
+        setTimeout(() => fail(new Error('timeout')), 6000);
         v.src = mediaItem.objectUrl;
+        v.load();
       });
 
       const scanDur = Math.min(45, dur);
@@ -49,7 +56,7 @@
         await new Promise((res) => {
           const ok = () => { v.removeEventListener('seeked', ok); res(); };
           v.addEventListener('seeked', ok);
-          setTimeout(res, 260);
+          setTimeout(res, 480);
           try { v.currentTime = t; } catch (_) { res(); }
         });
         ctx.drawImage(v, 0, 0, w, h);
@@ -209,7 +216,7 @@
     } catch (_) {
       return fallback;
     } finally {
-      v.removeAttribute('src'); v.load();
+      try { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } catch (_) {}
     }
   }
 
@@ -226,6 +233,7 @@
       const q = await analyzeClipQuality(m, 3.0);
       m._brollQuality = q;
       results[m.id] = q;
+      await new Promise((r) => setTimeout(r, 80));
     }
     return results;
   }

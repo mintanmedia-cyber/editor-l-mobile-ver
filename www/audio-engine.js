@@ -49,7 +49,7 @@
     const fallback = {
       keepRanges: [{ start: 0, end: dur }], silenceRanges: [],
       peaks: Array.from({ length: 80 }, (_, i) => 0.15 + 0.5 * Math.abs(Math.sin(i * 0.45))),
-      totalSec: dur, savedSec: 0, decoded: false
+      totalSec: dur, savedSec: 0, decoded: false, hasSpeech: false, speechRatio: 0, noiseFloor: -45
     };
     if (!mediaItem.fileObj || mediaItem.type === 'image' || mediaItem.fileObj.size > 200 * 1024 * 1024) return fallback;
     try {
@@ -59,15 +59,15 @@
       const ch0 = audioBuf.getChannelData(0);
       const sr = audioBuf.sampleRate;
       const totalSec = audioBuf.duration || dur;
-      const threshDb = options.thresholdDb != null ? Number(options.thresholdDb) : -34;
-      const minSilenceSec = options.minSilenceSec != null ? Number(options.minSilenceSec) : 0.50;
-      const padSec = options.paddingSec != null ? Number(options.paddingSec) : 0.14;
+      const minSilenceSec = options.minSilenceSec != null ? Number(options.minSilenceSec) : 0.45;
+      const padSec = options.paddingSec != null ? Number(options.paddingSec) : 0.13;
       const minKeepSec = 0.30;
       const winSec = 0.025;
       const winSize = Math.max(1, Math.floor(sr * winSec));
       const numWin = Math.ceil(ch0.length / winSize);
       const isSilent = new Uint8Array(numWin);
       const rawPeaks = new Float32Array(numWin);
+      const winDbs = new Float32Array(numWin);
       for (let w = 0; w < numWin; w++) {
         const s = w * winSize, e = Math.min(ch0.length, s + winSize);
         let sumSq = 0, maxAbs = 0;
@@ -77,9 +77,26 @@
         }
         const rms = Math.sqrt(sumSq / Math.max(1, e - s));
         const db = rms > 1e-7 ? 20 * Math.log10(rms) : -120;
-        isSilent[w] = db < threshDb ? 1 : 0;
+        winDbs[w] = db;
         rawPeaks[w] = maxAbs;
       }
+      // Adaptive Noise-Floor VAD: adapts to room AC / street hum instead of hardcoded -34dB!
+      const validDbs = [];
+      for (let w = 0; w < numWin; w++) { if (winDbs[w] > -100) validDbs.push(winDbs[w]); }
+      validDbs.sort((a, b) => a - b);
+      const noiseFloor = validDbs.length ? validDbs[Math.floor(validDbs.length * 0.18)] : -45;
+      const speechPeak = validDbs.length ? validDbs[Math.floor(validDbs.length * 0.88)] : -18;
+      const dynamicRange = Math.max(0, speechPeak - noiseFloor);
+      const adaptiveThresh = Math.max(-42, Math.min(-17, noiseFloor + Math.max(5.0, dynamicRange * 0.34)));
+      const threshDb = options.thresholdDb != null ? Number(options.thresholdDb) : adaptiveThresh;
+      let activeCount = 0;
+      for (let w = 0; w < numWin; w++) {
+        const sil = winDbs[w] < threshDb ? 1 : 0;
+        isSilent[w] = sil;
+        if (!sil) activeCount++;
+      }
+      const speechRatio = activeCount / Math.max(1, numWin);
+      const hasSpeech = speechPeak > -32 && dynamicRange >= 6.0 && speechRatio >= 0.10;
       const targetBins = 160, peaks = [], binSize = Math.max(1, Math.floor(numWin / targetBins));
       for (let b = 0; b < targetBins; b++) {
         const start = b * binSize, end = Math.min(numWin, start + binSize);
@@ -110,7 +127,7 @@
       if (totalSec - cur >= minKeepSec) keep.push({ start: Number(cur.toFixed(3)), end: Number(totalSec.toFixed(3)) });
       const keepRanges = keep.length ? keep : [{ start: 0, end: totalSec }];
       const keptSec = keepRanges.reduce((acc, r) => acc + (r.end - r.start), 0);
-      return { keepRanges, silenceRanges, peaks, totalSec, savedSec: Number(Math.max(0, totalSec - keptSec).toFixed(2)), decoded: true };
+      return { keepRanges, silenceRanges, peaks, totalSec, savedSec: Number(Math.max(0, totalSec - keptSec).toFixed(2)), decoded: true, hasSpeech, speechRatio: Number(speechRatio.toFixed(2)), noiseFloor: Number(noiseFloor.toFixed(1)), threshDb: Number(threshDb.toFixed(1)) };
     } catch (_) {
       return fallback;
     }

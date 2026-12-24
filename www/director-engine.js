@@ -86,75 +86,131 @@
 
   function buildAutoTimeline(state, speechMap, parsedScript) {
     const uid = () => EditorLo.CapCutEngine.uuid();
-    const videos = (state.media || []).filter((m) => m.type === 'video' || m.type === 'image');
+    // Filter out unplayable (broken codec) & user-excluded clips, then put pinned clips first!
+    const allPlayable = (state.media || [])
+      .filter((m) => (m.type === 'video' || m.type === 'image') && m.playable !== false && !m.excluded);
+    const videos = allPlayable.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
     if (!videos.length) return [];
 
     const pack = EditorLo.ThemePacks.getPack(state.themePackId === 'auto' ? 'review' : state.themePackId);
-    const pacing = pack.pacing || { maxSegSec: 6.0, minSegSec: 1.5, zoomAlt: 1.05, brollEvery: 3, cutSfx: 'swish', hookPrefix: '', ctaText: '' };
+    const pacing = pack.pacing || { maxSegSec: 4.0, minSegSec: 1.5, zoomAlt: 1.05, brollEvery: 3, cutSfx: 'swish', hookPrefix: '', ctaText: '' };
     const useThemeOnly = state.noScriptMode || parsedScript.mode === 'empty';
+    const isFreePack = pack.id === 'none';
     const scenes = [];
     let cursor = 0;
 
-    if (useThemeOnly) {
-      const isFreePack = pack.id === 'none';
-      const refAvg = state.refBlueprint && Number(state.refBlueprint.avgShotSec) > 0.8 ? Number(state.refBlueprint.avgShotSec) : null;
-      const maxSeg = refAvg ? Math.max(1.2, Math.min(8.0, refAvg)) : (pacing.maxSegSec || 6.0);
-      const rawPieces = [];
-      for (const m of videos) {
-        let ranges = (speechMap[m.id] && speechMap[m.id].keepRanges) || [{ start: 0, end: m.duration || 4 }];
-        // Universal Anti-Fail B-Roll Filter: if visual scanner found shaky/blurry failZones (e.g. shaky start),
-        // prefer verified smooth cleanWindows so failed early takes are NEVER placed on timeline!
-        const bq = m._brollQuality;
-        if (m.type === 'video' && bq && bq.analyzed && bq.cleanWindows && bq.cleanWindows.length && (bq.failZones && bq.failZones.length > 0)) {
-          ranges = bq.cleanWindows.map((cw) => ({ start: cw.start, end: cw.end }));
+    // Helper: pick ONLY the best smooth highlight window(s) from a B-Roll clip (never dump raw 19s chopped into 4 identical chunks!)
+    function pickSmartBrollWindows(m, targetDur, maxWindows = 1) {
+      const fullDur = Math.max(0.6, Number(m.duration) || 4.0);
+      if (m.type === 'image') return [{ start: 0, dur: Math.min(3.0, targetDur) }];
+      const bq = m._brollQuality;
+      if (bq && bq.analyzed && bq.cleanWindows && bq.cleanWindows.length) {
+        const picked = [];
+        for (const cw of bq.cleanWindows.slice(0, maxWindows)) {
+          const avail = Math.max(0.6, cw.end - cw.start);
+          const d = Math.min(avail, Math.max(1.4, targetDur));
+          picked.push({ start: Number(cw.start.toFixed(2)), dur: Number(d.toFixed(2)) });
         }
-        for (const r of ranges) {
-          let segCursor = r.start;
-          const segEnd = r.end;
-          if (isFreePack || m.type === 'image') {
-            rawPieces.push({ media: m, srcStart: segCursor, dur: Math.max(0.4, segEnd - segCursor) });
-          } else {
-            while (segEnd - segCursor >= 0.45) {
-              const rem = segEnd - segCursor;
-              const chunkDur = rem > maxSeg * 1.35 ? maxSeg : rem;
-              rawPieces.push({ media: m, srcStart: segCursor, dur: chunkDur });
-              segCursor += chunkDur;
+        if (picked.length) return picked;
+      }
+      // Smart fallback when visual scan didn't finish: skip shaky first 0.55s & last 0.45s!
+      const safeHead = fullDur >= targetDur + 1.4 ? 0.55 : (fullDur >= targetDur + 0.6 ? 0.3 : 0);
+      const safeTail = fullDur >= targetDur + 1.2 ? 0.45 : 0;
+      const usable = Math.max(0.6, fullDur - safeHead - safeTail);
+      if (maxWindows >= 2 && usable >= targetDur * 2.1) {
+        const w1 = Math.min(targetDur, usable * 0.42);
+        const midStart = safeHead + Math.max(w1 + 0.6, usable * 0.52);
+        const w2 = Math.min(targetDur, Math.max(1.2, fullDur - safeTail - midStart));
+        return [
+          { start: Number(safeHead.toFixed(2)), dur: Number(w1.toFixed(2)) },
+          { start: Number(midStart.toFixed(2)), dur: Number(w2.toFixed(2)) }
+        ];
+      }
+      return [{ start: Number(safeHead.toFixed(2)), dur: Number(Math.min(usable, targetDur).toFixed(2)) }];
+    }
+
+    if (useThemeOnly) {
+      const refAvg = state.refBlueprint && Number(state.refBlueprint.avgShotSec) > 0.8 ? Number(state.refBlueprint.avgShotSec) : null;
+      const brollTarget = refAvg ? Math.max(1.4, Math.min(4.2, refAvg)) : Math.max(1.8, Math.min(3.2, (pacing.maxSegSec || 3.2) * 0.65));
+
+      // Separate A-Roll (has real speech detected by Adaptive VAD) vs B-Roll (ambient/silent shots)
+      const aRollClips = videos.filter((m) => m.type === 'video' && speechMap[m.id] && speechMap[m.id].hasSpeech);
+      const bRollClips = videos.filter((m) => !aRollClips.includes(m));
+      const rawPieces = [];
+
+      if (aRollClips.length > 0) {
+        // Hybrid A-Roll + B-Roll Smart Edit: keep clean speech segments (silence removed!), interleave punchy B-Roll cutaways!
+        let bIdx = 0;
+        for (const am of aRollClips) {
+          const ranges = (speechMap[am.id] && speechMap[am.id].keepRanges) || [{ start: 0, end: am.duration || 4 }];
+          for (const r of ranges) {
+            const dur = Math.max(0.45, r.end - r.start);
+            // Split very long speech runs (>5.5s) slightly so we can weave in B-Roll cover shots cleanly
+            let sCur = r.start;
+            while (r.end - sCur >= 0.45) {
+              const rem = r.end - sCur;
+              const chunk = (bRollClips.length && rem > 6.5) ? 4.2 : rem;
+              rawPieces.push({ media: am, srcStart: sCur, dur: chunk, track: 'a_roll' });
+              sCur += chunk;
+              // Weave a clean smooth B-Roll shot between speech beats (never on shot #0 hook!)
+              if (bRollClips.length && rawPieces.length >= 2 && rawPieces.length % 2 === 0) {
+                const bm = bRollClips[bIdx % bRollClips.length];
+                bIdx++;
+                const win = pickSmartBrollWindows(bm, brollTarget, 1)[0];
+                if (win) rawPieces.push({ media: bm, srcStart: win.start, dur: win.dur, track: 'b_roll' });
+              }
             }
           }
         }
+      } else {
+        // Pure Visual Montage / Recap (no talking): pick ONLY the top 1-2 smooth highlight moments per clip (rhythmic pacing!)
+        const maxWinPerClip = videos.length <= 3 ? 2 : 1;
+        videos.forEach((m, cIdx) => {
+          const paceDur = cIdx === 0 ? Math.min(2.2, brollTarget) : brollTarget;
+          const wins = pickSmartBrollWindows(m, paceDur, maxWinPerClip);
+          wins.forEach((w) => {
+            rawPieces.push({ media: m, srcStart: w.start, dur: w.dur, track: 'a_roll' });
+          });
+        });
       }
+
+      const cleanProjName = String(state.projectName || '').replace(/_/g, ' ').trim();
+      const isDefaultName = !cleanProjName || /^editorlo\s*mobile$/i.test(cleanProjName);
       const totalP = rawPieces.length;
+
       rawPieces.forEach((p, idx) => {
         const isFirst = idx === 0, isLast = idx === totalP - 1 && totalP > 1;
         let sub = '', role = 'emphasis_caption', sfx = 'none';
-        if (!isFreePack && state.autoThemeTitles) {
+        // Never slap ugly placeholder titles like "REVIEW: EditorLo Mobile" or "PHẦN 2" on generic projects!
+        if (!isFreePack && state.autoThemeTitles && !isDefaultName) {
           if (isFirst && pacing.hookPrefix) {
-            sub = `${pacing.hookPrefix}: ${(state.projectName || 'VIDEO').replace(/_/g, ' ')}`;
+            sub = `${pacing.hookPrefix}: ${cleanProjName}`;
             role = 'hook_title';
             sfx = state.enableSfx ? ((pack.roles.hook_title && pack.roles.hook_title.sfx) || 'whoosh') : 'none';
           } else if (isLast && pacing.ctaText) {
             sub = pacing.ctaText; role = 'cta_badge'; sfx = state.enableSfx ? 'pop' : 'none';
-          } else if (idx > 0 && idx % 4 === 0 && pack.id !== 'am_thuc') {
-            sub = `PHẦN ${Math.floor(idx / 4) + 1}`; role = 'chapter_title'; sfx = state.enableSfx ? (pacing.cutSfx || 'swish') : 'none';
           }
         }
-        if (sfx === 'none' && !isFreePack && state.enableSfx && pacing.cutSfx && pacing.cutSfx !== 'none' && idx > 0 && idx % (pacing.brollEvery || 3) === 0) {
+        if (sfx === 'none' && !isFreePack && state.enableSfx && pacing.cutSfx && pacing.cutSfx !== 'none' && idx > 0 && idx % (pacing.brollEvery || 2) === 0) {
           sfx = pacing.cutSfx;
         }
-        const trans = (!isFreePack && idx > 0 && idx % (pacing.brollEvery || 3) === 0) ? (pack.transitions[idx % pack.transitions.length] || 'fade') : 'none';
-        const dur = Number(Math.max(0.4, p.dur).toFixed(2));
+        const trans = (!isFreePack && idx > 0 && idx % 2 === 0) ? (pack.transitions[idx % pack.transitions.length] || 'fade') : 'none';
+        const dur = Number(Math.max(0.45, p.dur).toFixed(2));
         scenes.push({
           id: uid(), mediaId: p.media.id, sourceStart: Number(p.srcStart.toFixed(2)),
           start: Number(cursor.toFixed(2)), duration: dur, subtitle: sub, textRole: role,
-          sfx: resolveSceneSfx(state, sfx, idx), transition: trans, zoom: !isFreePack && idx % 2 === 1 ? (pacing.zoomAlt || 1.05) : 1.0, fadeMs: 30, track: 'a_roll'
+          sfx: resolveSceneSfx(state, sfx, idx), transition: trans,
+          zoom: !isFreePack && idx % 2 === 1 ? Math.min(1.06, pacing.zoomAlt || 1.04) : 1.0,
+          fadeMs: 30, track: p.track || 'a_roll'
         });
         cursor += dur;
       });
       return scenes;
     }
 
-    const isFreePack = pack.id === 'none';
-    const sorted = videos.slice().sort((a, b) => (b.duration || 0) - (a.duration || 0));
+    // Scripted mode: prefer real speech A-Roll clip as mainClip, and other playable clips as B-Roll!
+    const speechClips = videos.filter((m) => m.type === 'video' && speechMap[m.id] && speechMap[m.id].hasSpeech);
+    const sorted = (speechClips.length ? speechClips : videos).slice().sort((a, b) => (b.duration || 0) - (a.duration || 0));
     const mainClip = sorted[0], bRolls = videos.filter((v) => v.id !== mainClip.id);
     const speechRanges = (speechMap[mainClip.id] && speechMap[mainClip.id].keepRanges) || [{ start: 0, end: mainClip.duration || 12 }];
     let spIdx = 0, spOffset = speechRanges[0] ? speechRanges[0].start : 0;
@@ -175,53 +231,114 @@
           if (EditorLo.BRollAnalyzer && clip._brollQuality && clip._brollQuality.analyzed) {
             srcStart = EditorLo.BRollAnalyzer.snapToCleanWindow(clip, 0, dur, usedBrollWinMap);
           } else {
-            srcStart = Number(((idx * 1.1) % Math.max(0.1, maxD - dur)).toFixed(2));
+            srcStart = Number(Math.min(maxD - dur, maxD > dur + 1.0 ? 0.55 : 0).toFixed(2));
           }
-        }
-        else {
+        } else {
           const rng = speechRanges[spIdx % speechRanges.length] || { start: 0, end: maxD };
           if (spOffset + dur > rng.end) { spIdx = (spIdx + 1) % speechRanges.length; spOffset = speechRanges[spIdx].start; }
           srcStart = Number(Math.min(Math.max(0, maxD - dur), spOffset).toFixed(2));
           spOffset += dur;
         }
       }
+      const trans = (!isFreePack && idx > 0 && idx % 3 === 0) ? (pack.transitions[idx % pack.transitions.length] || 'fade') : 'none';
+      const baseSfx = isFreePack ? 'none' : (roleSpec.sfx || 'none');
       scenes.push({
         id: uid(), mediaId: clip.id, sourceStart: srcStart, start: Number(cursor.toFixed(2)), duration: dur,
-        subtitle: item.text, textRole: role, track: useBroll ? 'b_roll' : 'a_roll',
-        sfx: !isFreePack ? resolveSceneSfx(state, roleSpec.sfx || 'none', idx) : 'none',
-        transition: !isFreePack && useBroll ? (pack.transitions[idx % pack.transitions.length] || 'fade') : 'none',
-        zoom: !isFreePack && !useBroll && idx % 2 === 1 ? (pacing.zoomAlt || 1.05) : 1.0, fadeMs: 30
+        subtitle: item.text, textRole: role, sfx: resolveSceneSfx(state, baseSfx, idx), transition: trans,
+        zoom: !isFreePack && idx % 2 === 1 ? (pacing.zoomAlt || 1.04) : 1.0, fadeMs: 30, track: useBroll ? 'b_roll' : 'a_roll'
       });
       cursor += dur;
     });
     return scenes;
   }
 
-  // Generate CAedit v2.2-style 4x4 Contact Sheet with cyan Y-Ruler (+0.6 / 0.0 / -0.6)
+
+  // Multi-frame Contact Sheet (up to 3 frames/clip at 20%, 50%, 80% -> Gemini Vision sees actual motion & best moments!)
   async function generateContactSheetDataUrl(mediaList) {
-    const items = (mediaList || []).slice(0, 16);
+    const items = (mediaList || []).filter((m) => m && m.playable !== false && !m.excluded).slice(0, 12);
     if (!items.length) return '';
-    const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(items.length))));
-    const rows = Math.ceil(items.length / cols);
-    const tileW = 320, tileH = 180;
+
+    const tiles = [];
+    // Capture up to 2-3 moments per video when <= 5 clips, or 1-2 moments when more clips (fast on mobile!)
+    const framesPerVid = items.length <= 4 ? 3 : (items.length <= 8 ? 2 : 1);
+
+    async function grabVideoFrame(media, targetSec) {
+      return await new Promise((resolve) => {
+        const v = document.createElement('video');
+        v.muted = true; v.playsInline = true;
+        v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+        v.preload = 'auto';
+        v.style.cssText = 'position:fixed;left:0;top:0;width:120px;height:68px;opacity:0.004;z-index:-1;pointer-events:none;';
+        document.body.appendChild(v);
+        let done = false;
+        const fin = (url) => {
+          if (done) return; done = true;
+          clearTimeout(tm);
+          try { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } catch (_) {}
+          resolve(url || media.thumbUrl || '');
+        };
+        const snap = () => {
+          try {
+            if (!v.videoWidth || !v.videoHeight) { fin(media.thumbUrl || ''); return; }
+            const tc = document.createElement('canvas');
+            tc.width = 288; tc.height = 162;
+            const tctx = tc.getContext('2d');
+            const sc = Math.max(tc.width / v.videoWidth, tc.height / v.videoHeight);
+            const dw = v.videoWidth * sc, dh = v.videoHeight * sc;
+            tctx.drawImage(v, (tc.width - dw) / 2, (tc.height - dh) / 2, dw, dh);
+            fin(tc.toDataURL('image/jpeg', 0.72));
+          } catch (_) { fin(media.thumbUrl || ''); }
+        };
+        v.onloadeddata = () => {
+          try {
+            const safeT = Math.max(0.05, Math.min((v.duration || media.duration || 2) - 0.1, targetSec));
+            if (Math.abs((v.currentTime || 0) - safeT) < 0.08) snap();
+            else v.currentTime = safeT;
+          } catch (_) { snap(); }
+        };
+        v.onseeked = snap;
+        v.onerror = () => fin(media.thumbUrl || '');
+        const tm = setTimeout(() => fin(media.thumbUrl || ''), 2200);
+        v.src = media.objectUrl;
+        v.load();
+      });
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const m = items[i];
+      if (m.type === 'video' && m.objectUrl && (m.duration || 0) >= 2.5 && framesPerVid > 1) {
+        const fracs = framesPerVid === 3 ? [0.20, 0.52, 0.82] : [0.25, 0.75];
+        for (let k = 0; k < fracs.length; k++) {
+          const tSec = Number(((m.duration || 4) * fracs[k]).toFixed(1));
+          const url = k === 0 && m.thumbUrl ? m.thumbUrl : await grabVideoFrame(m, tSec);
+          tiles.push({ url, label: `#${i + 1} ${m.name} @${tSec}s/${(m.duration || 0).toFixed(1)}s` });
+        }
+      } else {
+        tiles.push({ url: m.thumbUrl || '', label: `#${i + 1} ${m.name} (${(m.duration || 0).toFixed(1)}s)` });
+      }
+    }
+
+    const capped = tiles.slice(0, 16);
+    const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(capped.length))));
+    const rows = Math.ceil(capped.length / cols);
+    const tileW = 288, tileH = 162;
     const c = document.createElement('canvas');
     c.width = cols * tileW; c.height = rows * tileH;
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#090c12'; ctx.fillRect(0, 0, c.width, c.height);
 
-    for (let i = 0; i < items.length; i++) {
-      const m = items[i], col = i % cols, row = Math.floor(i / cols);
+    for (let i = 0; i < capped.length; i++) {
+      const tile = capped[i], col = i % cols, row = Math.floor(i / cols);
       const x = col * tileW, y = row * tileH;
-      if (m.thumbUrl) {
+      if (tile.url) {
         await new Promise((resolve) => {
           const im = new Image();
           im.onload = () => { ctx.drawImage(im, x, y, tileW, tileH); resolve(); };
           im.onerror = resolve;
-          im.src = m.thumbUrl;
+          im.src = tile.url;
         });
       }
-      // Subtle cyan Y-Ruler grid lines (+0.6, 0.0, -0.6 CapCut normalized coordinates)
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       const ys = [[0.2, '+0.6'], [0.5, '0.0'], [0.8, '-0.6']];
@@ -229,82 +346,87 @@
       ys.forEach(([frac, lbl]) => {
         const py = y + tileH * frac;
         ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + tileW, py); ctx.stroke();
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
         ctx.fillText(lbl, x + 4, py - 2);
       });
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(x, y + tileH - 22, tileW, 22);
-      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 11px sans-serif';
-      ctx.fillText(`#${i + 1} ${m.name} (${(m.duration || 0).toFixed(1)}s)`.slice(0, 42), x + 7, y + tileH - 7);
+      ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(x, y + tileH - 20, tileW, 20);
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 10.5px sans-serif';
+      ctx.fillText(tile.label.slice(0, 42), x + 6, y + tileH - 6);
     }
-    return c.toDataURL('image/jpeg', 0.84);
+    return c.toDataURL('image/jpeg', 0.82);
   }
 
   function buildDirectorPrompt(state, targetMode, agentTool = 'antigravity') {
     const packId = state.themePackId === 'auto' ? 'review' : state.themePackId;
     const pack = EditorLo.ThemePacks.getPack(packId);
     const agentLabel = agentTool === 'claude' ? 'Claude Code' : 'Antigravity';
-    const mediaLines = (state.media || []).map((m, i) => {
-      const vad = state.speechMap[m.id];
+    const playableMedia = (state.media || []).filter((m) => m && m.playable !== false && !m.excluded);
+    const mediaLines = playableMedia.map((m, i) => {
+      const vad = state.speechMap && state.speechMap[m.id];
+      const roleTag = vad && vad.hasSpeech ? '[A-ROLL CÓ THOẠI]' : '[B-ROLL / CẢNH QUAY]';
       const speechNote = vad && vad.keepRanges ? ` | Nói sạch: ${vad.keepRanges.map((r) => `[${r.start.toFixed(1)}-${r.end.toFixed(1)}s]`).join(', ')}` : '';
       const bq = m._brollQuality;
       const smoothNote = bq && bq.analyzed && bq.bestWindow ? ` | BEST_SMOOTH: [${bq.bestWindow.start.toFixed(1)}-${bq.bestWindow.end.toFixed(1)}s]` : '';
       const failNote = bq && bq.failZones && bq.failZones.length ? ` | AVOID_FAIL: ${bq.failZones.map((f) => `[${f.start.toFixed(1)}-${f.end.toFixed(1)}s ${f.reason}]`).join(', ')}` : '';
-      return `  - Clip #${i + 1}: "${m.name}" (${m.type}, ${(m.duration || 0).toFixed(1)}s, ${m.width}x${m.height})${speechNote}${smoothNote}${failNote}`;
-    }).join('\n') || '  (Chưa nạp clip nào)';
+      const pinNote = m.pinned ? ' | ★ ƯU TIÊN DÙNG' : '';
+      return `  - Clip #${i + 1}: "${m.name}" ${roleTag} (${m.type}, ${(m.duration || 0).toFixed(1)}s, ${m.width}x${m.height})${speechNote}${smoothNote}${failNote}${pinNote}`;
+    }).join('\n') || '  (Chưa nạp clip hợp lệ nào)';
 
     const header = targetMode === 'ai_agent'
-      ? `# Editor Lỏ v2.8 Mobile × AI Agent (${agentLabel}) — LỆNH ĐẠO DIỄN DỰNG VIDEO (CAedit Real Schema + video-use)`
-      : `SYSTEM ROLE: Editor Lỏ v2.8 — CapCut AutoEdit Director AI (Pure CapCut Native + video-use 6 Hard Rules)`;
+      ? `# Editor Lỏ v3.0 Mobile × AI Agent (${agentLabel}) — LỆNH ĐẠO DIỄN DỰNG VIDEO`
+      : `SYSTEM ROLE: Editor Lỏ v3.0 — AI Video Editing Director (Mobile Native + CapCut Compatible)`;
 
     const scriptNote = state.noScriptMode
-      ? `CHẾ ĐỘ KHÔNG CẦN KỊCH BẢN — Dựng hoàn toàn theo Bộ Chủ Đề "${pack.name}" (${pack.subtitle}).`
-      : `KỊCH BẢN / BRIEF (Bộ Chủ Đề: "${state.themePackId === 'none' ? 'Tự do (không dùng chủ đề)' : pack.name}"):\n---\n${(state.scriptText || '(Trống — tự cắt khoảng lặng sạch)').slice(0, 3500)}\n---`;
+      ? `CHẾ ĐỘ KHÔNG CẦN KỊCH BẢN — Hãy tự quan sát ảnh Contact Sheet để nhận diện nội dung thực tế trong video, chọn nhịp dựng chuẩn "${pack.name}" (${pack.subtitle}), viết tiêu đề/phụ đề tiếng Việt ĐÚNG NỘI DUNG THẬT trong hình (TUYỆT ĐỐI không viết chữ mẫu vô nghĩa kiểu "EditorLo Mobile" hay "PHẦN 2").`
+      : `KỊCH BẢN / BRIEF (Bộ Chủ Đề: "${state.themePackId === 'none' ? 'Tự do (không dùng chủ đề)' : pack.name}"):\n---\n${(state.scriptText || '(Trống — tự dựng theo mạch hình & thoại sạch)').slice(0, 3500)}\n---`;
 
     return `${header}
 
 THÔNG TIN DỰ ÁN:
 - project_name: ${state.projectName}
-- aspect: ${state.aspect} ${state.aspect === '9:16' && state.safeZone916 ? '(BẮT BUỘC Safe-Zone 30% đáy, MarginV=90)' : ''}
-- caption_mode: ${state.captionMode === '2word_upper' ? '2 từ IN HOA punchy' : 'Câu sạch tiếng Việt (iCiel Panton & Oswald, bg_pill: false)'}
+- aspect: ${state.aspect} ${state.aspect === '9:16' && state.safeZone916 ? '(BẮT BUỘC Safe-Zone 30% đáy)' : ''}
+- caption_mode: ${state.captionMode === '2word_upper' ? '2 từ IN HOA punchy' : 'Câu ngắn gọn tiếng Việt tự nhiên'}
 - ${scriptNote}
 
-DANH SÁCH MEDIA GỐC:
+DANH SÁCH MEDIA HỢP LỆ (CHỈ DÙNG ĐÚNG TÊN FILE DƯỚI ĐÂY):
 ${mediaLines}
 
 ${EditorLo.RefVideoEngine ? EditorLo.RefVideoEngine.formatRefPromptBlock(state.refBlueprint) : ''}${EditorLo.ProTools ? EditorLo.ProTools.formatWhisperDictBlock(state.whisperDict) : ''}${EditorLo.ProTools ? EditorLo.ProTools.formatEditMemoryBlock(packId) : ''}${EditorLo.SmartWorkflow ? EditorLo.SmartWorkflow.formatRefRolesBlock(state.refRoles) : ''}${EditorLo.SmartWorkflow ? EditorLo.SmartWorkflow.formatBrollSelectionBlock(state.media) : ''}
-CHÍNH SÁCH FONT / CHỐNG CHÌM CHỮ / SFX:
-- Font chữ: ${state.fontOverride && state.fontOverride !== 'auto' ? state.fontOverride : 'Đa dạng font CapCut Việt hóa (iCiel Panton, Oswald, Montserrat, Be Vietnam Pro, Quicksand, Playfair Display, Anton...)'}
-- Chống chìm chữ: ${state.textContrast === 'high_box' ? 'BẮT BUỘC nền hộp tối mờ chống chìm chữ vào nền' : (state.textContrast === 'strong_outline' ? 'Viền đen dày + bóng đổ sâu' : 'Chữ sạch gọn')}
-- Âm thanh SFX: ${state.sfxMode === 'none' ? 'KHÔNG chèn bất kỳ sfx_events nào (sfx_events: []) để editor tự điền trong CapCut' : (state.sfxMode === 'custom' && state.customSfx ? 'CHỈ dùng danh sách SFX: ' + state.customSfx : 'Tự động dịu tai hợp Bộ Chủ Đề')}
+CHÍNH SÁCH SFX & NHỊP CẮT:
+- Âm thanh SFX: ${state.sfxMode === 'none' ? 'KHÔNG chèn sfx_events (để mảng rỗng [])' : (state.sfxMode === 'custom' && state.customSfx ? 'CHỈ dùng SFX: ' + state.customSfx : 'Tự động dịu tai, vừa phải')}
 
-QUY TẮC BẮT BUỘC (CAedit v2.2 × video-use 6 Hard Rules):
-1. Kiểm tra ảnh Contact Sheet đính kèm (có thước cyan Y +0.6 / 0.0 / -0.6) để đặt chữ vào khoảng trống sạch, KHÔNG che mặt/sản phẩm.
-2. Không cắt giữa từ/câu; mọi đoạn cắt đều tự gắn 30ms audio fade. Phụ đề luôn ở lớp trên cùng (LAST).
-3. QUY TẮC B-ROLL CHỐNG GIẬT/FAIL (ÁP DỤNG MỌI CHẾ ĐỘ): Tuyệt đối KHÔNG lấy đoạn nằm trong AVOID_FAIL hoặc lấy đại từ 0.0s; LUÔN lấy đoạn BEST_SMOOTH mượt nét nhất (đặc biệt các đoạn quay hoàn hảo ở phía sau cùng clip). Không vượt quá thời lượng file gốc.
-4. Chỉ dùng text_role / archetype trong 13 role: hook_title, chapter_title, popup_callout, spec_callout, stat_metric, pro_point, con_warning, compare_label, quote_highlight, price_highlight, lower_third, emphasis_caption, cta_badge.
-5. Chỉ dùng sfx_type trong: none, pop, ding, cutlin, swish, whoosh, wrong_soft, ui_hint, riser, hit, click.
+QUY TẮC BẮT BUỘC:
+1. Quan sát kỹ ảnh Contact Sheet đính kèm (có nhiều khung hình theo mốc giây @Xs) để hiểu nội dung thật, chọn đúng đoạn đẹp nhất, KHÔNG bịa tên file mới.
+2. Cắt chặt khoảng lặng ở clip A-Roll; với clip B-Roll chỉ nhặt các đoạn BEST_SMOOTH ngắn gọn (1.5s–3.5s), tuyệt đối tránh AVOID_FAIL và không để đoạn lỗi <0.5s.
+3. Nếu có cả A-Roll (có thoại) và B-Roll (cảnh phủ), đặt A-Roll nối tiếp trên track "a_roll" và đặt B-Roll phủ lên trên với track "b_roll" kèm "timeline_start_ms" chính xác (tránh phủ che mặt ở 3s đầu Hook).
+4. Mỗi đoạn in_ms / out_ms KHÔNG ĐƯỢC vượt quá thời lượng file gốc. Dùng zoom nhẹ nhàng (1.0 hoặc 1.03–1.05).
+5. Chỉ dùng archetype trong: hook_title, chapter_title, popup_callout, spec_callout, stat_metric, pro_point, con_warning, compare_label, quote_highlight, price_highlight, lower_third, emphasis_caption, cta_badge.
+6. Chỉ dùng sfx_type trong: none, pop, ding, cutlin, swish, whoosh, wrong_soft, ui_hint, riser, hit, click.
 
-TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeline):
+TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
 {
   "project_name": "${state.projectName}",
   "project_aspect_ratio": "${state.aspect}",
   "theme_pack_id": "${packId}",
+  "agent_summary": "Tóm tắt 1-2 câu bằng tiếng Việt về ý tưởng dựng và điểm nhấn đã chọn",
   "timeline": {
     "video_segments": [
-      { "file_path": "ten_clip_chinh_xac.mp4", "track": "a_roll", "in_ms": 0, "out_ms": 4000, "speed": 1.0, "scale": 1.0, "mute": false, "volume": 1.0, "transition": null }
+      { "file_path": "ten_clip_chinh_xac.mp4", "track": "a_roll", "in_ms": 0, "out_ms": 4000, "speed": 1.0, "scale": 1.0, "mute": false, "volume": 1.0, "transition": null },
+      { "file_path": "ten_clip_broll.mp4", "track": "b_roll", "in_ms": 1500, "out_ms": 3800, "timeline_start_ms": 2500, "speed": 1.0, "scale": 1.04, "mute": true, "volume": 0.0, "transition": "fade" }
     ],
     "text_segments": [
-      { "text": "TIÊU ĐỀ HOOK", "archetype": "hook_title", "start_ms": 300, "duration_ms": 2500, "x_pos": 0.0, "y_pos": 0.56, "font_size": 15.0 }
+      { "text": "TIÊU ĐỀ HOOK ĐÚNG NỘI DUNG", "archetype": "hook_title", "start_ms": 200, "duration_ms": 2400, "y_pos": 0.52 }
     ],
     "sfx_events": [
-      { "sfx_type": "whoosh", "start_ms": 300, "volume": 0.65 }
+      { "sfx_type": "whoosh", "start_ms": 2500, "volume": 0.55 }
     ]
   }
 }`;
   }
 
-  // Dual-schema parser: understands BOTH CAedit v2.2 real schema (timeline.video_segments/text_segments/sfx_events) AND simple {scenes: [...]}
+
+  // Dual-schema parser v3.0: properly WEAVES B-Roll overlays onto A-Roll while preserving A-Roll audio underneath!
   function parseDirectorPlanJson(rawInput, mediaList) {
     let txt = String(rawInput || '').trim();
     if (!txt) throw new Error('Chưa có nội dung JSON.');
@@ -314,12 +436,21 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
     if (firstBrace !== -1 && lastBrace > firstBrace) txt = txt.slice(firstBrace, lastBrace + 1);
 
     const parsed = JSON.parse(txt);
-    const videos = mediaList || [];
+    const playableVideos = (mediaList || []).filter((m) => m && m.playable !== false);
+    const videos = playableVideos.length ? playableVideos : (mediaList || []);
     const uid = () => EditorLo.CapCutEngine.uuid();
     const byName = new Map(videos.map((m) => [m.name.toLowerCase(), m]));
+    const unmatchedClips = [];
+
     const findMedia = (rawName, fallbackIdx) => {
-      const clean = String(rawName || '').split(/[\\/]/).pop().toLowerCase();
-      return byName.get(clean) || videos.find((v) => clean && v.name.toLowerCase().includes(clean)) || videos[fallbackIdx % Math.max(1, videos.length)] || null;
+      const clean = String(rawName || '').split(/[\\/]/).pop().toLowerCase().trim();
+      if (clean) {
+        if (byName.has(clean)) return byName.get(clean);
+        const partial = videos.find((v) => v.name.toLowerCase().includes(clean) || clean.includes(v.name.toLowerCase().replace(/\.[^.]+$/, '')));
+        if (partial) return partial;
+        if (!unmatchedClips.includes(clean)) unmatchedClips.push(clean);
+      }
+      return videos[fallbackIdx % Math.max(1, videos.length)] || null;
     };
 
     const scenes = [];
@@ -334,50 +465,159 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
 
       const arolls = vsegs.filter((v) => (v.track || 'a_roll') !== 'b_roll');
       const brolls = vsegs.filter((v) => v.track === 'b_roll');
-      const ordered = arolls.length ? arolls : vsegs;
+      const baseList = arolls.length ? arolls : vsegs;
 
-      ordered.forEach((vs, idx) => {
-        const media = findMedia(vs.file_path || vs.media_name || vs.source, idx);
+      // Step 1: Build contiguous base A-Roll segments
+      const baseSegs = [];
+      let baseCursor = 0;
+      baseList.forEach((vs, idx) => {
+        const media = findMedia(vs.file_path || vs.media_name || vs.source || vs.clip, idx);
         const maxD = media ? Math.max(0.5, media.duration || 10) : 10;
-        let inS = Math.max(0, Math.min(maxD - 0.3, Number(vs.in_ms || 0) / 1000));
+        let inS = Math.max(0, Math.min(maxD - 0.35, Number(vs.in_ms != null ? vs.in_ms : (Number(vs.source_start || 0) * 1000)) / 1000));
         if (vs.track === 'b_roll' && media && EditorLo.BRollAnalyzer) {
           const estD = vs.out_ms != null ? Math.max(0.5, Number(vs.out_ms) / 1000 - inS) : (Number(vs.duration) || 3);
           inS = EditorLo.BRollAnalyzer.snapToCleanWindow(media, inS, estD, _snapCounter);
         }
         const outS = vs.out_ms != null ? Number(vs.out_ms) / 1000 : inS + (Number(vs.duration) || 3);
         const dur = Number(Math.max(0.35, Math.min(maxD - inS + 0.05, outS - inS)).toFixed(2));
-        const segStart = cursor;
-        const segEnd = segStart + dur;
+        baseSegs.push({
+          media, mediaId: media ? media.id : '',
+          sourceStart: Number(inS.toFixed(2)),
+          audioMediaId: media ? media.id : '',
+          audioSourceStart: Number(inS.toFixed(2)),
+          start: Number(baseCursor.toFixed(2)),
+          end: Number((baseCursor + dur).toFixed(2)),
+          duration: dur,
+          transition: vs.transition || 'none',
+          zoom: Math.max(1.0, Math.min(1.08, Number(vs.scale || vs.zoom) || 1.0)),
+          mute: Boolean(vs.mute),
+          volume: vs.volume != null ? Number(vs.volume) : 1.0,
+          track: vs.track || 'a_roll'
+        });
+        baseCursor += dur;
+      });
 
-        // Match nearest text_segment & sfx_event overlapping this segment
-        const hitText = tsegs.find((t) => {
-          const ts = Number(t.start_ms || 0) / 1000;
-          return ts >= segStart - 0.15 && ts < segEnd;
+      // Step 2: WEAVE B-Roll overlay segments on top of base A-Roll, splitting A-Roll cleanly while keeping A-Roll voice!
+      let flatSegs = baseSegs.slice();
+      if (arolls.length > 0 && brolls.length > 0) {
+        const sortedB = brolls.slice().sort((a, b) => Number(a.timeline_start_ms || 0) - Number(b.timeline_start_ms || 0));
+        sortedB.forEach((bs, bIdx) => {
+          const bMedia = findMedia(bs.file_path || bs.media_name || bs.source || bs.clip, bIdx);
+          if (!bMedia) return;
+          const bMaxD = Math.max(0.5, bMedia.duration || 6);
+          let bIn = Math.max(0, Math.min(bMaxD - 0.35, Number(bs.in_ms || 0) / 1000));
+          const bRawDur = bs.out_ms != null ? Math.max(0.45, Number(bs.out_ms) / 1000 - bIn) : Math.max(0.45, Number(bs.duration) || 2.5);
+          if (EditorLo.BRollAnalyzer) {
+            bIn = EditorLo.BRollAnalyzer.snapToCleanWindow(bMedia, bIn, bRawDur, _snapCounter);
+          }
+          const bDur = Number(Math.min(bMaxD - bIn, bRawDur).toFixed(2));
+          const bStart = Number(Math.max(0, Number(bs.timeline_start_ms || 0) / 1000).toFixed(2));
+          const bEnd = Number(Math.min(baseCursor, bStart + bDur).toFixed(2));
+          if (bEnd - bStart < 0.35) return;
+
+          const nextFlat = [];
+          let bInserted = false;
+          for (const seg of flatSegs) {
+            // No overlap with this B-Roll overlay
+            if (seg.end <= bStart + 0.05 || seg.start >= bEnd - 0.05) {
+              nextFlat.push(seg);
+              continue;
+            }
+            // Head portion before B-Roll
+            if (bStart - seg.start >= 0.35) {
+              const hDur = Number((bStart - seg.start).toFixed(2));
+              nextFlat.push({ ...seg, end: Number((seg.start + hDur).toFixed(2)), duration: hDur });
+            }
+            // Insert B-Roll visual overlay carrying the underlying A-Roll audio!
+            if (!bInserted) {
+              bInserted = true;
+              const ovS = Math.max(seg.start, bStart);
+              const ovDur = Number(Math.max(0.35, bEnd - ovS).toFixed(2));
+              const audDelta = Math.max(0, ovS - seg.start);
+              nextFlat.push({
+                media: bMedia, mediaId: bMedia.id,
+                sourceStart: Number(bIn.toFixed(2)),
+                audioMediaId: seg.audioMediaId || seg.mediaId,
+                audioSourceStart: Number(((seg.audioSourceStart || seg.sourceStart || 0) + audDelta).toFixed(2)),
+                start: Number(ovS.toFixed(2)),
+                end: Number((ovS + ovDur).toFixed(2)),
+                duration: ovDur,
+                transition: bs.transition || 'fade',
+                zoom: Math.max(1.0, Math.min(1.06, Number(bs.scale || bs.zoom) || 1.03)),
+                mute: seg.mute,
+                volume: seg.volume,
+                track: 'b_roll'
+              });
+            }
+            // Tail portion after B-Roll
+            if (seg.end - bEnd >= 0.35) {
+              const tDelta = Math.max(0, bEnd - seg.start);
+              const tDur = Number((seg.end - bEnd).toFixed(2));
+              nextFlat.push({
+                ...seg,
+                sourceStart: Number((seg.sourceStart + tDelta).toFixed(2)),
+                audioSourceStart: Number(((seg.audioSourceStart || seg.sourceStart) + tDelta).toFixed(2)),
+                start: Number(bEnd.toFixed(2)),
+                end: Number((bEnd + tDur).toFixed(2)),
+                duration: tDur,
+                transition: 'none'
+              });
+            }
+          }
+          flatSegs = nextFlat;
         });
-        const hitSfx = sfxs.find((sx) => {
-          const ss = Number(sx.start_ms || 0) / 1000;
-          return ss >= segStart - 0.15 && ss < segEnd;
-        });
+      }
+
+      // Step 3: Pack contiguous final timeline & bind text_segments + sfx_events accurately
+      cursor = 0;
+      const usedTextIdx = new Set();
+      const usedSfxIdx = new Set();
+      flatSegs.forEach((seg) => {
+        const dur = Number(Math.max(0.35, seg.duration).toFixed(2));
+        const segStart = Number(cursor.toFixed(2));
+        const segEnd = Number((segStart + dur).toFixed(2));
+
+        let hitText = null;
+        for (let ti = 0; ti < tsegs.length; ti++) {
+          if (usedTextIdx.has(ti)) continue;
+          const ts = Number(tsegs[ti].start_ms || 0) / 1000;
+          if (ts >= segStart - 0.2 && ts < segEnd) { hitText = tsegs[ti]; usedTextIdx.add(ti); break; }
+        }
+        let hitSfx = null;
+        for (let si = 0; si < sfxs.length; si++) {
+          if (usedSfxIdx.has(si)) continue;
+          const ss = Number(sfxs[si].start_ms || 0) / 1000;
+          if (ss >= segStart - 0.2 && ss < segEnd) { hitSfx = sfxs[si]; usedSfxIdx.add(si); break; }
+        }
 
         const sub = hitText ? String(hitText.text || '').trim() : '';
         const role = hitText ? String(hitText.archetype || hitText.text_role || 'emphasis_caption') : 'emphasis_caption';
         const sfx = hitSfx ? String(hitSfx.sfx_type || hitSfx.sfx || 'none') : 'none';
-        if (vs.track === 'b_roll') brollCount++; else arollCount++;
+        if (seg.track === 'b_roll') brollCount++; else arollCount++;
         if (sub) textCount++;
         if (sfx && sfx !== 'none') sfxCount++;
 
         scenes.push({
-          id: uid(), mediaId: media ? media.id : '', sourceStart: Number(inS.toFixed(2)),
-          start: Number(segStart.toFixed(2)), duration: dur, subtitle: sub,
+          id: uid(),
+          mediaId: seg.mediaId,
+          sourceStart: seg.sourceStart,
+          audioMediaId: seg.audioMediaId,
+          audioSourceStart: seg.audioSourceStart,
+          start: segStart,
+          duration: dur,
+          subtitle: sub,
           textRole: EditorLo.ThemePacks.REVIEW_ROLES[role] ? role : 'emphasis_caption',
           yPos: hitText && typeof hitText.y_pos === 'number' ? hitText.y_pos : undefined,
-          sfx, transition: vs.transition || 'none', zoom: Number(vs.scale || vs.zoom) || 1.0, fadeMs: 30, track: vs.track || 'a_roll'
+          sfx,
+          transition: seg.transition || 'none',
+          zoom: seg.zoom || 1.0,
+          mute: Boolean(seg.mute),
+          volume: seg.volume != null ? seg.volume : 1.0,
+          fadeMs: 30,
+          track: seg.track || 'a_roll'
         });
         cursor += dur;
       });
-      brollCount = Math.max(brollCount, brolls.length);
-      textCount = Math.max(textCount, tsegs.length);
-      sfxCount = Math.max(sfxCount, sfxs.length);
     } else if (Array.isArray(parsed.scenes)) {
       const mainId = videos.length ? videos.slice().sort((a, b) => (b.duration || 0) - (a.duration || 0))[0].id : null;
       parsed.scenes.forEach((rs, idx) => {
@@ -388,14 +628,17 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
         const sub = String(rs.subtitle || rs.text || '').trim();
         const role = String(rs.text_role || rs.textRole || rs.archetype || 'emphasis_caption');
         const sfx = String(rs.sfx || rs.sfx_type || 'none');
-        if (media && media.id === mainId) arollCount++; else brollCount++;
+        const trk = rs.track || ((media && media.id === mainId) ? 'a_roll' : 'b_roll');
+        if (trk === 'b_roll') brollCount++; else arollCount++;
         if (sub) textCount++;
         if (sfx && sfx !== 'none') sfxCount++;
         scenes.push({
           id: uid(), mediaId: media ? media.id : '', sourceStart: Number(srcStart.toFixed(2)),
+          audioMediaId: rs.audio_media_name ? (findMedia(rs.audio_media_name, idx)?.id || (media ? media.id : '')) : (media ? media.id : ''),
+          audioSourceStart: Number(rs.audio_source_start ?? srcStart),
           start: Number(cursor.toFixed(2)), duration: dur, subtitle: sub,
           textRole: EditorLo.ThemePacks.REVIEW_ROLES[role] ? role : 'emphasis_caption',
-          sfx, transition: rs.transition || 'none', zoom: Number(rs.zoom) || 1.0, fadeMs: 30, track: (media && media.id === mainId) ? 'a_roll' : 'b_roll'
+          sfx, transition: rs.transition || 'none', zoom: Math.max(1.0, Math.min(1.06, Number(rs.zoom) || 1.0)), fadeMs: 30, track: trk
         });
         cursor += dur;
       });
@@ -408,6 +651,8 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
       projectName: parsed.project_name || parsed.projectName || '',
       aspect: parsed.project_aspect_ratio || parsed.aspect || '',
       themePack: parsed.theme_pack_id || parsed.theme_pack || parsed.themePack || '',
+      agentSummary: parsed.agent_summary || (Array.isArray(parsed.judge_notes) ? parsed.judge_notes.join(' · ') : ''),
+      unmatchedClips,
       scenes,
       stats: { arollCount, brollCount, textCount, sfxCount, totalDur: Number(cursor.toFixed(1)) }
     };
@@ -623,7 +868,7 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ (hỗ trợ chuẩn CAedit timeli
     const pack = EditorLo.ThemePacks.getPack(state.themePackId === 'auto' ? 'review' : state.themePackId);
     const totalDur = (state.scenes || []).reduce((mx, s) => Math.max(mx, s.start + s.duration), 0);
     const lines = [
-      `# ${state.projectName} — Session Memory (Editor Lỏ v2.8 Mobile)`, '',
+      `# ${state.projectName} — Session Memory (Editor Lỏ v2.9.1 Mobile)`, '',
       `- **Cập nhật:** ${new Date().toLocaleString('vi-VN')}`,
       `- **Model Gemini:** \`${state.geminiModel}\``,
       `- **Chế độ kịch bản:** ${state.noScriptMode ? 'Không cần kịch bản (Theo Bộ Chủ Đề)' : 'Có kịch bản / Brief'}`,

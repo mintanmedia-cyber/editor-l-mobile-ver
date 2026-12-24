@@ -182,18 +182,48 @@
     return bakedLut;
   }
 
-  function renderGradedFrame(targetCanvas, sourceEl, grade, bypass, zoom = 1.0) {
+  function renderGradedFrame(targetCanvas, sourceEl, grade, bypass, zoom = 1.0, fillMode = 'cover') {
     const ctx = targetCanvas.getContext('2d');
     const cw = targetCanvas.width, ch = targetCanvas.height;
     ctx.fillStyle = '#07090d'; ctx.fillRect(0, 0, cw, ch);
     if (!sourceEl) return;
     const sw = sourceEl.videoWidth || sourceEl.naturalWidth || cw, sh = sourceEl.videoHeight || sourceEl.naturalHeight || ch;
     if (!sw || !sh) return;
-    const scale = Math.min(cw / sw, ch / sh) * (Number(zoom) || 1.0);
+    // Smart framing: use 'cover' when orientations match (or close) to avoid ugly black bars, 'contain' only if explicitly requested
+    const sameOrient = (cw >= ch) === (sw >= sh);
+    const useCover = fillMode === 'cover' || (fillMode === 'smart' && sameOrient);
+    const baseScale = useCover ? Math.max(cw / sw, ch / sh) : Math.min(cw / sw, ch / sh);
+    const scale = baseScale * (Number(zoom) || 1.0);
     const dw = sw * scale, dh = sh * scale, dx = (cw - dw) / 2, dy = (ch - dh) / 2;
-    if (bypass || !isGradeActive(grade)) { ctx.drawImage(sourceEl, dx, dy, dw, dh); return; }
+    if (bypass || !isGradeActive(grade)) {
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sourceEl, dx, dy, dw, dh);
+      return;
+    }
 
-    const maxW = 480, ww = Math.min(maxW, cw), wh = Math.max(64, Math.round(ww / (sw / sh)));
+    // Fast crisp GPU path when no custom 3D .cube LUT & no complex split-tone preset (ZERO 480p downscale blur!)
+    const hasCustomCube = Boolean(grade && grade.customLut && grade.customLut.data);
+    const hasHeavyPreset = Boolean(grade && grade.presetId && grade.presetId !== 'none');
+    if (!hasCustomCube && !hasHeavyPreset && typeof ctx.filter === 'string') {
+      const bright = Math.max(0.4, Math.min(1.8, 1 + (Number(grade.exposure) || 0) * 0.35));
+      const contr = Math.max(0.5, Math.min(1.8, 1 + (Number(grade.contrast) || 0) / 100));
+      const sat = Math.max(0.2, Math.min(2.0, 1 + ((Number(grade.saturation) || 0) + (Number(grade.vibrance) || 0) * 0.6) / 100));
+      ctx.save();
+      ctx.filter = `brightness(${bright.toFixed(2)}) contrast(${contr.toFixed(2)}) saturate(${sat.toFixed(2)})`;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sourceEl, dx, dy, dw, dh);
+      ctx.restore();
+      const vig = Number(grade.vignette) || 0;
+      if (vig > 0) {
+        const grad = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.28, cw / 2, ch / 2, Math.max(cw, ch) * 0.72);
+        grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, `rgba(0,0,0,${Math.min(0.75, vig / 60).toFixed(3)})`);
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, cw, ch);
+      }
+      return;
+    }
+
+    // High-res 3D LUT path (720px cap instead of blurry 480px!)
+    const maxW = Math.min(720, cw), ww = Math.min(maxW, cw), wh = Math.max(64, Math.round(ww / (sw / sh)));
     if (!workCanvas) { workCanvas = document.createElement('canvas'); workCtx = workCanvas.getContext('2d', { willReadFrequently: true }); }
     if (workCanvas.width !== ww || workCanvas.height !== wh) { workCanvas.width = ww; workCanvas.height = wh; }
     workCtx.drawImage(sourceEl, 0, 0, ww, wh);

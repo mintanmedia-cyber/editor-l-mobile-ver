@@ -2,7 +2,7 @@
   'use strict';
   const EditorLo = (global.EditorLo = global.EditorLo || {});
   const $ = (id) => document.getElementById(id);
-  const STORAGE_KEY = 'editor_lo_mobile_v2_9';
+  const STORAGE_KEY = 'editor_lo_mobile_v3_0';
 
   const state = {
     projectName: 'EditorLo_Mobile',
@@ -36,6 +36,7 @@
     personalSfx: [],
     refRoles: { colorImage: null, subjectImage: null },
     _lastAiScenes: null,
+    undoStack: [],
     enableBgm: false,
     windowsBaseDir: '',
     scriptText: '',
@@ -145,28 +146,201 @@
     return 'other';
   }
 
-  function probeAndThumbnail(file, objectUrl, type) {
-    return new Promise((resolve) => {
-      if (type === 'image') {
-        const img = new Image();
-        img.onload = () => resolve({ duration: 4.0, width: img.naturalWidth || 1080, height: img.naturalHeight || 1920, thumbUrl: objectUrl, imgEl: img });
-        img.onerror = () => resolve({ duration: 4.0, width: 1080, height: 1920, thumbUrl: '', imgEl: null });
-        img.src = objectUrl; return;
+  // Pure-JS Binary MP4/MOV Header Parser (reads exact real duration & codec from moov/mvhd/stsd even if WebView cannot decode HEVC 10-bit!)
+  async function parseMp4HeaderFast(file) {
+    const info = { duration: 0, width: 0, height: 0, codec: '' };
+    if (!file || file.size < 64) return info;
+    const readFourCC = (dv, off) => String.fromCharCode(dv.getUint8(off), dv.getUint8(off + 1), dv.getUint8(off + 2), dv.getUint8(off + 3));
+    const scanMoov = (dv, start, end) => {
+      let p = start;
+      while (p + 8 <= end) {
+        let size = dv.getUint32(p, false);
+        const type = readFourCC(dv, p + 4);
+        let hdr = 8;
+        if (size === 1 && p + 16 <= end) { size = Number(dv.getBigUint64(p + 8, false)); hdr = 16; }
+        else if (size === 0) size = end - p;
+        if (size < hdr || p + size > end) break;
+        const body = p + hdr, boxEnd = p + size;
+        if (type === 'mvhd' && body + 20 <= boxEnd) {
+          const ver = dv.getUint8(body);
+          if (ver === 1 && body + 32 <= boxEnd) {
+            const ts = dv.getUint32(body + 20, false);
+            const dur = Number(dv.getBigUint64(body + 24, false));
+            if (ts > 0 && dur > 0) info.duration = Number((dur / ts).toFixed(2));
+          } else if (ver === 0 && body + 20 <= boxEnd) {
+            const ts = dv.getUint32(body + 12, false);
+            const dur = dv.getUint32(body + 16, false);
+            if (ts > 0 && dur > 0) info.duration = Number((dur / ts).toFixed(2));
+          }
+        } else if (type === 'tkhd' && body + 84 <= boxEnd) {
+          const ver = dv.getUint8(body);
+          const offW = ver === 1 ? body + 88 : body + 76;
+          if (offW + 8 <= boxEnd) {
+            const w = dv.getUint32(offW, false) >>> 16;
+            const h = dv.getUint32(offW + 4, false) >>> 16;
+            if (w >= 120 && h >= 120) { info.width = w; info.height = h; }
+          }
+        } else if (type === 'stsd' && body + 16 <= boxEnd) {
+          const cTag = readFourCC(dv, body + 12);
+          if (/^(avc1|avc3|hvc1|hev1|dvh1|dvhe|vp09|av01|mp4v|apcn|apch|ap4h)$/i.test(cTag)) {
+            info.codec = cTag.toLowerCase();
+          }
+        } else if (type === 'trak' || type === 'mdia' || type === 'minf' || type === 'stbl' || type === 'moov') {
+          scanMoov(dv, body, boxEnd);
+        }
+        p = boxEnd;
       }
+    };
+    try {
+      // Check first 512KB (faststart MP4) and last 768KB (standard phone/camera MP4 where moov sits at tail!)
+      const slices = [file.slice(0, Math.min(file.size, 524288))];
+      if (file.size > 524288) slices.push(file.slice(Math.max(0, file.size - 786432), file.size));
+      for (const sl of slices) {
+        const buf = await sl.arrayBuffer();
+        const u8 = new Uint8Array(buf);
+        const dv = new DataView(buf);
+        // Locate 'moov' signature cleanly inside slice
+        for (let i = 4; i + 4 < u8.length; i++) {
+          if (u8[i] === 0x6d && u8[i + 1] === 0x6f && u8[i + 2] === 0x6f && u8[i + 3] === 0x76) {
+            const boxStart = i - 4;
+            const sz = dv.getUint32(boxStart, false);
+            if (sz >= 32 && boxStart + sz <= u8.length) {
+              scanMoov(dv, boxStart + 8, boxStart + sz);
+              if (info.duration > 0) return info;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return info;
+  }
+
+  function isFrameBlank(ctx, w, h) {
+    try {
+      const d = ctx.getImageData(0, 0, w, h).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 64) sum += d[i] + d[i + 1] + d[i + 2];
+      return sum < 120;
+    } catch (_) { return false; }
+  }
+
+  async function probeAndThumbnail(file, objectUrl, type) {
+    if (type === 'image') {
+      return await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ duration: 4.0, width: img.naturalWidth || 1080, height: img.naturalHeight || 1920, thumbUrl: objectUrl, imgEl: img, playable: true, codec: 'IMG', warnText: '' });
+        img.onerror = () => resolve({ duration: 4.0, width: 1080, height: 1920, thumbUrl: '', imgEl: null, playable: false, codec: 'IMG', warnText: 'Lỗi đọc ảnh' });
+        img.src = objectUrl;
+      });
+    }
+
+    // Step 1: Fast binary MP4 header parse -> guarantees REAL duration & codec detection even if WebView fails!
+    const hdr = await parseMp4HeaderFast(file);
+
+    // Step 2: Android WebView-safe in-DOM hidden video probe + thumbnail capture
+    const res = await new Promise((resolve) => {
       const v = document.createElement('video');
-      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.muted = true; v.playsInline = true;
+      v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+      v.preload = 'auto';
+      v.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+      document.body.appendChild(v);
+
       let done = false;
-      const finish = (thumb) => {
-        if (done) return; done = true;
-        resolve({ duration: Number.isFinite(v.duration) && v.duration > 0 ? Number(v.duration.toFixed(2)) : 10, width: v.videoWidth || 1080, height: v.videoHeight || 1920, thumbUrl: thumb || '', imgEl: null });
-        v.removeAttribute('src'); v.load();
+      let metaReady = false;
+      let sought = false;
+      let bestThumb = '';
+
+      const cleanup = () => {
+        try { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } catch (_) {}
       };
-      const capture = () => {
-        try { const c = document.createElement('canvas'); c.width = 240; c.height = 135; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); finish(c.toDataURL('image/jpeg', 0.72)); } catch (_) { finish(''); }
+      const finish = (thumb, playableFlag, warnReason = '') => {
+        if (done) return;
+        done = true;
+        clearTimeout(hardTimer);
+        clearTimeout(seekTimer);
+        const realDur = (Number.isFinite(v.duration) && v.duration > 0)
+          ? Number(v.duration.toFixed(2))
+          : (hdr.duration > 0 ? hdr.duration : 0);
+        const realW = v.videoWidth || hdr.width || 1080;
+        const realH = v.videoHeight || hdr.height || 1920;
+        const finalPlayable = playableFlag && realW > 0 && (v.videoWidth > 0 || Boolean(thumb));
+        let warn = warnReason;
+        if (!finalPlayable && !warn) {
+          warn = /^(hvc1|hev1|dvh1|dvhe)$/i.test(hdr.codec) ? 'HEVC/10-bit không hỗ trợ' : 'WebView không giải mã được';
+        }
+        cleanup();
+        resolve({
+          duration: realDur > 0 ? realDur : 5.0,
+          width: realW,
+          height: realH,
+          thumbUrl: thumb || bestThumb || '',
+          imgEl: null,
+          playable: finalPlayable,
+          codec: hdr.codec ? hdr.codec.toUpperCase() : '',
+          warnText: warn
+        });
       };
-      v.onloadeddata = () => { try { const t = Math.min(0.4, Math.max(0, (v.duration || 1) * 0.1)); if (Math.abs(v.currentTime - t) > 0.05) v.currentTime = t; else capture(); } catch (_) { capture(); } };
-      v.onseeked = capture; v.onerror = () => finish(''); setTimeout(() => finish(''), 4000); v.src = objectUrl;
+
+      const drawThumb = () => {
+        try {
+          if (!v.videoWidth || !v.videoHeight) return '';
+          const c = document.createElement('canvas');
+          c.width = 240; c.height = 135;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          const sc = Math.max(c.width / v.videoWidth, c.height / v.videoHeight);
+          const dw = v.videoWidth * sc, dh = v.videoHeight * sc;
+          ctx.drawImage(v, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
+          if (isFrameBlank(ctx, c.width, c.height) && bestThumb) return bestThumb;
+          return c.toDataURL('image/jpeg', 0.74);
+        } catch (_) { return ''; }
+      };
+
+      let seekTimer = null;
+      const trySeekForThumb = () => {
+        if (done || sought) return;
+        sought = true;
+        const firstTry = drawThumb();
+        if (firstTry) bestThumb = firstTry;
+        const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : (hdr.duration || 2);
+        const targetT = Math.min(0.8, Math.max(0.15, dur * 0.12));
+        if (dur <= 0.35 || Math.abs(v.currentTime - targetT) < 0.08) {
+          if (bestThumb) { finish(bestThumb, true); return; }
+        }
+        seekTimer = setTimeout(() => {
+          const fallbackThumb = drawThumb() || bestThumb;
+          finish(fallbackThumb, Boolean(v.videoWidth > 0 || fallbackThumb));
+        }, 2800);
+        try { v.currentTime = targetT; } catch (_) { finish(drawThumb() || bestThumb, Boolean(v.videoWidth > 0)); }
+      };
+
+      v.onloadedmetadata = () => { metaReady = true; trySeekForThumb(); };
+      v.onloadeddata = () => { if (!sought) trySeekForThumb(); else { const t = drawThumb(); if (t) bestThumb = t; } };
+      v.oncanplay = () => { if (!sought) trySeekForThumb(); };
+      v.onseeked = () => {
+        requestAnimationFrame(() => {
+          const t = drawThumb() || bestThumb;
+          finish(t, Boolean(v.videoWidth > 0 || t));
+        });
+      };
+      v.onerror = () => {
+        const msg = /^(hvc1|hev1|dvh1|dvhe)$/i.test(hdr.codec)
+          ? 'HEVC 10-bit / Dolby Vision (Android WebView không đọc được)'
+          : 'Codec không tương thích WebView';
+        finish('', false, msg);
+      };
+      const hardTimer = setTimeout(() => {
+        const t = drawThumb() || bestThumb;
+        finish(t, Boolean(v.videoWidth > 0 || t), metaReady ? '' : 'Hết thời gian giải mã (file quá nặng/HEVC)');
+      }, 9000);
+
+      v.src = objectUrl;
+      v.load();
     });
+
+    // Brief 110ms pause so Android MediaCodec cleanly releases hardware decoder slot before next clip!
+    await new Promise((r) => setTimeout(r, 110));
+    return res;
   }
 
   async function addMediaFiles(fileList, fromFolder = false) {
@@ -197,7 +371,7 @@
     for (const { file, kind } of mediaFiles) {
       const objectUrl = URL.createObjectURL(file);
       const meta = await probeAndThumbnail(file, objectUrl, kind);
-      state.media.push({ id: EditorLo.CapCutEngine.uuid(), name: file.name, type: kind, duration: meta.duration, width: meta.width, height: meta.height, fileObj: file, objectUrl, thumbUrl: meta.thumbUrl, imgEl: meta.imgEl });
+      state.media.push({ id: EditorLo.CapCutEngine.uuid(), name: file.name, type: kind, duration: meta.duration, width: meta.width, height: meta.height, fileObj: file, objectUrl, thumbUrl: meta.thumbUrl, imgEl: meta.imgEl, playable: meta.playable !== false, codec: meta.codec || '', warnText: meta.warnText || '' });
       if (!state.activeMediaId) state.activeMediaId = state.media[0].id;
     }
     const extras = [];
@@ -205,8 +379,10 @@
     if (foundCube && !state.colorGrade.customLut) { try { state.colorGrade.customLut = EditorLo.ColorLutEngine.parseCubeFile(await foundCube.text(), foundCube.name); syncColorControlsToState(); extras.push(foundCube.name); } catch (_) {} }
 
     renderMediaGrid(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true); savePrefs();
+    const badCount = state.media.filter((x) => x.playable === false).length;
+    const badNote = badCount ? ` · ⚠ ${badCount} clip codec không hỗ trợ (HEVC 10-bit/XAVC) sẽ tự bỏ qua` : '';
     const note = extras.length ? ` (tự nạp ${extras.join(', ')})` : '';
-    $('runStatus').textContent = `Đã nạp ${state.media.length} file${note}.`;
+    $('runStatus').textContent = `Đã nạp ${state.media.length} file${note}${badNote}.`;
     toast(`Đã thêm ${mediaFiles.length} file${note}`);
   }
 
@@ -214,8 +390,9 @@
     const grid = $('mediaGrid');
     if (!state.media.length) { grid.innerHTML = ''; return; }
     grid.innerHTML = state.media.map((m) => `
-      <div class="media-card ${m.id === state.activeMediaId ? 'active' : ''}" data-mid="${m.id}">
+      <div class="media-card ${m.id === state.activeMediaId ? 'active' : ''} ${m.playable === false ? 'is-unplayable' : ''}" data-mid="${m.id}" title="${escapeHtml(m.warnText || m.name)}">
         <img src="${m.thumbUrl || './icons/icon-192.png'}" alt="${escapeHtml(m.name)}" />
+        ${m.playable === false ? `<span class="media-warn">⚠ ${escapeHtml(m.codec || 'Lỗi codec')}</span>` : (m.codec ? `<span class="media-codec">${escapeHtml(m.codec)}</span>` : '')}
         <span class="media-dur">${m.type === 'image' ? 'ẢNH' : fmtTime(m.duration)}</span>
         <div class="media-meta">${escapeHtml(m.name)}</div>
       </div>`).join('');
@@ -312,6 +489,7 @@
     if (includeSubtitles && sc) drawSubtitleOverlay(ctx, targetCanvas.width, targetCanvas.height, sc, currentT);
   }
 
+  let _previewLastCanvas = null;
   function drawCurrentFrame() {
     const canvas = $('previewCanvas'), ctx = canvas.getContext('2d'), vid = $('hiddenVideo');
     const sc = getActiveSceneAt(state.playhead);
@@ -322,8 +500,17 @@
       ctx.fillText('Chọn video/ảnh ở tab Nguồn để xem trước', canvas.width / 2, canvas.height / 2);
       return;
     }
-    const srcEl = media.type === 'image' ? media.imgEl : (vid.readyState >= 2 ? vid : null);
-    renderSceneToCanvas(canvas, srcEl, sc, state.playhead, true);
+    const srcEl = media.type === 'image' ? media.imgEl : (vid.readyState >= 2 && vid.videoWidth > 0 ? vid : null);
+    if (srcEl) {
+      renderSceneToCanvas(canvas, srcEl, sc, state.playhead, true);
+      if (!_previewLastCanvas) _previewLastCanvas = document.createElement('canvas');
+      if (_previewLastCanvas.width !== canvas.width || _previewLastCanvas.height !== canvas.height) {
+        _previewLastCanvas.width = canvas.width; _previewLastCanvas.height = canvas.height;
+      }
+      _previewLastCanvas.getContext('2d').drawImage(canvas, 0, 0);
+    } else if (_previewLastCanvas && _previewLastCanvas.width === canvas.width) {
+      ctx.drawImage(_previewLastCanvas, 0, 0);
+    }
     drawSafeZoneOverlay(ctx, canvas.width, canvas.height);
   }
 
@@ -333,10 +520,26 @@
     const total = getTotalDuration();
     $('timeReadout').textContent = `${fmtTime(state.playhead)} / ${fmtTime(total)}`;
     $('rngScrub').value = total > 0 ? Math.round((state.playhead / total) * 1000) : 0;
-    if (!media || media.type === 'image') { if (!vid.paused) vid.pause(); drawCurrentFrame(); return; }
-    if (state.loadedVideoUrl !== media.objectUrl) { state.loadedVideoUrl = media.objectUrl; vid.src = media.objectUrl; vid.muted = state.mutedPreview; vid.load(); }
-    const desired = sc ? Math.max(0, Math.min((media.duration || 10) - 0.05, sc.sourceStart + (state.playhead - sc.start))) : Math.max(0, Math.min((media.duration || 10) - 0.05, state.playhead));
-    if (forceSeek || Math.abs((vid.currentTime || 0) - desired) > 0.28) { try { vid.currentTime = desired; } catch (_) {} }
+    if (!media || media.type === 'image' || media.playable === false) { if (!vid.paused) vid.pause(); drawCurrentFrame(); return; }
+    const desired = sc ? Math.max(0, Math.min((media.duration || 10) - 0.06, sc.sourceStart + (state.playhead - sc.start))) : Math.max(0, Math.min((media.duration || 10) - 0.06, state.playhead));
+    if (state.loadedVideoUrl !== media.objectUrl) {
+      state.loadedVideoUrl = media.objectUrl;
+      vid.muted = state.mutedPreview;
+      vid.onloadeddata = () => {
+        try { vid.currentTime = desired; } catch (_) {}
+        if (state.isPlaying) vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
+        drawCurrentFrame();
+      };
+      vid.src = media.objectUrl;
+      vid.load();
+    } else {
+      if (forceSeek || Math.abs((vid.currentTime || 0) - desired) > 0.35) {
+        try { vid.currentTime = desired; } catch (_) {}
+      }
+      if (state.isPlaying && vid.paused && vid.readyState >= 2) {
+        vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
+      }
+    }
     drawCurrentFrame();
   }
 
@@ -423,7 +626,7 @@
   async function analyzeAllVad() {
     const map = {};
     for (const m of state.media) {
-      map[m.id] = (state.autoCutSilence && m.type === 'video')
+      map[m.id] = (state.autoCutSilence && m.type === 'video' && m.playable !== false)
         ? await EditorLo.AudioEngine.analyzeMediaAudio(m)
         : { keepRanges: [{ start: 0, end: m.duration || 4 }], silenceRanges: [], peaks: [], totalSec: m.duration || 4, savedSec: 0 };
     }
@@ -431,14 +634,50 @@
     return map;
   }
 
+
+  function pushUndoSnapshot(label) {
+    if (!state.scenes || !state.scenes.length) return;
+    state.undoStack = (state.undoStack || []).slice(-7);
+    state.undoStack.push({ label: label || 'Trước khi AI sửa', scenes: EditorLo.AIAgent.cloneScenes(state.scenes) });
+    if ($('btnUndoAgent')) $('btnUndoAgent').style.display = 'inline-flex';
+  }
+
+  function setAgentStepUI(stepNum, status, customText) {
+    const panel = $('agentStepTracker');
+    if (!panel) return;
+    panel.classList.add('show');
+    for (let i = 1; i <= 4; i++) {
+      const row = $('agStep' + i);
+      if (!row) continue;
+      row.classList.remove('active', 'done', 'err');
+      if (i < stepNum) {
+        row.classList.add('done');
+        row.textContent = row.textContent.replace(/^[○●✓✕]/, '✓');
+      } else if (i === stepNum) {
+        row.classList.add(status || 'active');
+        const icon = status === 'done' ? '✓' : (status === 'err' ? '✕' : '●');
+        row.textContent = customText ? `${icon} ${customText}` : row.textContent.replace(/^[○●✓✕]/, icon);
+      } else {
+        row.textContent = row.textContent.replace(/^[○●✓✕]/, '○');
+      }
+    }
+  }
+
   async function runAutoEdit(preferGeminiApi = false) {
     if (!state.media.length) { toast('Chọn video/ảnh trước đã!'); return; }
+    const playableCount = state.media.filter((m) => m.playable !== false && !m.excluded).length;
+    if (!playableCount) { toast('Không có clip hợp lệ nào (các file đều bị lỗi codec hoặc đã loại).'); return; }
+
     stopPlayback();
-    $('runStatus').textContent = 'Đang phân tích giọng nói, khoảng lặng & quét đoạn B-Roll mượt nhất...';
+    pushUndoSnapshot('Trước khi dựng lại');
+    setMobStatus('RUNNING', 'AI Agent đang phân tích & dựng video...');
+    setAgentStepUI(1, 'active', '1. Quét thoại Adaptive VAD & lọc đoạn B-Roll mượt...');
+    $('runStatus').textContent = 'AI Agent [1/4]: Đang phân tích giọng nói & độ mượt B-Roll...';
+
     const speechMap = await analyzeAllVad();
     if (EditorLo.BRollAnalyzer) {
       await EditorLo.BRollAnalyzer.analyzeAllClips(state.media, (i, tot, name) => {
-        $('runStatus').textContent = `Đang lọc bỏ đoạn giật/mờ B-Roll (${i}/${tot}): ${name}...`;
+        $('runStatus').textContent = `AI Agent [1/4]: Đang lọc đoạn giật/mờ (${i}/${tot}): ${name}...`;
       });
     }
 
@@ -450,26 +689,50 @@
     const useGem = preferGeminiApi && state.geminiApiKey.trim().length > 10;
     if (useGem) {
       try {
-        $('runStatus').textContent = `Đang gửi yêu cầu tới ${state.geminiModel}...`;
+        setAgentStepUI(2, 'active', `2. AI Đạo diễn (${state.geminiModel}) đang xem 3 khung/clip & lập kịch bản...`);
+        $('runStatus').textContent = `AI Agent [2/4]: Đang tạo Contact Sheet & gửi ${state.geminiModel}...`;
         const sheetUrl = await EditorLo.DirectorEngine.generateContactSheetDataUrl(state.media);
-        const rawJson = await EditorLo.DirectorEngine.callGeminiDirectorApi(state, state.geminiApiKey.trim(), state.geminiModel, sheetUrl, (mName, sec) => { $('runStatus').textContent = `Đang chờ ${mName} dựng kịch bản... (${sec}s)`; });
+        const rawJson = await EditorLo.DirectorEngine.callGeminiDirectorApi(state, state.geminiApiKey.trim(), state.geminiModel, sheetUrl, (mName, sec) => {
+          if (String(mName).includes('Vòng 2')) setAgentStepUI(3, 'active', `3. Hội đồng Judge đang soi chéo B-Roll & biểu cảm... (${sec}s)`);
+          $('runStatus').textContent = `AI Agent: Đang chờ ${mName}... (${sec}s)`;
+        });
         $('txtDirectorJson').value = rawJson;
         $('rawJsonWrap').style.display = 'block';
+        setAgentStepUI(3, 'active', '3. Đang phối B-Roll, dọn gọn (Tidy up) & kiểm tra QC...');
         applyDirectorJson(rawJson);
+        if (EditorLo.SmartWorkflow && state.scenes.length) {
+          const td = EditorLo.SmartWorkflow.tidyMobileScenes(state);
+          if (td.ok && td.scenes.length) { state.scenes = td.scenes; renderScenes(); refreshQC(); }
+        }
+        setAgentStepUI(4, 'done', `4. Hoàn tất ${state.scenes.length} cảnh (sẵn sàng Xem & Xuất mượt)!`);
+        setMobStatus('DONE', `Hoàn tất ${state.scenes.length} cảnh bằng AI Agent`);
         return;
       } catch (err) {
-        toast(`Gemini API lỗi (${err.message}) — chuyển sang tự dựng offline.`);
+        setAgentStepUI(2, 'err', `2. Gemini API lỗi (${err.message.slice(0, 50)}) -> chuyển Offline Thông minh`);
+        toast(`Gemini API lỗi (${err.message}) — chuyển sang dựng Offline Thông minh.`);
       }
     }
 
+    setAgentStepUI(2, 'active', '2. Dựng Offline Thông minh (tách A-Roll thoại & B-Roll mượt)...');
     const parsed = state.noScriptMode ? { mode: 'empty', items: [], fillersRemoved: 0 } : EditorLo.DirectorEngine.parseScript(state.scriptText, { removeFillers: state.removeFillers });
     state.scenes = EditorLo.DirectorEngine.buildAutoTimeline(state, speechMap, parsed);
+    setAgentStepUI(3, 'active', '3. Dọn gọn Timeline & Kiểm tra QC...');
+    if (EditorLo.SmartWorkflow && state.scenes.length) {
+      const td = EditorLo.SmartWorkflow.tidyMobileScenes(state);
+      if (td.ok && td.scenes.length) state.scenes = td.scenes;
+    }
     state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
     state.playhead = 0;
+    state._lastAiScenes = (state.scenes || []).map((s) => ({ ...s }));
     renderScenes(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true);
     const savedTotal = Object.values(speechMap).reduce((a, b) => a + (b.savedSec || 0), 0);
-    $('runStatus').textContent = `Xong ${state.scenes.length} cảnh · cắt ${savedTotal.toFixed(1)}s im lặng.`;
-    toast(`Đã dựng ${state.scenes.length} cảnh! Sang tab "Xem & Xuất" để gửi thẳng CapCut.`);
+    const speechClipsCnt = Object.values(speechMap).filter((v) => v && v.hasSpeech).length;
+    const skippedBad = state.media.filter((m) => m.playable === false).length;
+    const modeTag = state.geminiApiKey.trim().length > 10 ? 'Offline dự phòng' : 'Offline Thông minh';
+    setAgentStepUI(4, 'done', `4. Hoàn tất ${state.scenes.length} cảnh (${modeTag})!`);
+    setMobStatus('DONE', `Xong ${state.scenes.length} cảnh`);
+    $('runStatus').textContent = `Xong ${state.scenes.length} cảnh (${modeTag}) · ${speechClipsCnt} clip thoại · cắt ${savedTotal.toFixed(1)}s im lặng${skippedBad ? ` · bỏ ${skippedBad} file lỗi codec` : ''}.`;
+    toast(`Đã dựng ${state.scenes.length} cảnh! Sang tab "Xem/Xuất" để xem trước & xuất video mượt.`);
   }
 
   function applyDirectorJson(rawText) {
@@ -490,7 +753,9 @@
       renderScenes(); renderWaveform(); state._lastAiScenes = (state.scenes || []).map((s) => ({ ...s }));
       refreshQC(); syncVideoSourceAndDraw(true); savePrefs();
       $('runStatus').textContent = `Đã áp dụng ${res.scenes.length} cảnh từ JSON AI!`;
-      toast(`Đã nạp ${res.scenes.length} cảnh! Bấm "Xuất Video → Gửi thẳng CapCut".`);
+      const warnU = res.unmatchedClips && res.unmatchedClips.length ? ` (⚠ không tìm thấy: ${res.unmatchedClips.slice(0,2).join(', ')})` : '';
+      if (res.agentSummary) { state.chatLog.push({ role: 'ai', text: '🤖 ' + res.agentSummary }); renderChat(); }
+      toast(`Đã nạp ${res.scenes.length} cảnh (${res.stats.brollCount} B-Roll)${warnU}!`);
     } catch (err) { toast(`JSON lỗi: ${err.message}`); }
   }
 
@@ -730,7 +995,7 @@
   }
 
   /* ---- GitHub Pages PWA Auto-Updater (v2.6) ---- */
-  const PWA_APP_VERSION = '2.9.0';
+  const PWA_APP_VERSION = '3.0.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_id';
   let _swReg = null;
 
@@ -868,19 +1133,80 @@
     box.innerHTML = state.chatLog.map((m) => `<div class="chat-msg ${m.role}">${escapeHtml(m.text)}</div>`).join('');
     box.scrollTop = box.scrollHeight;
   }
-  function handleChatSend(txtIn) {
+  async function handleChatSend(txtIn) {
     const txt = String(txtIn || $('inputChatPrompt').value || '').trim();
     if (!txt) return;
     $('inputChatPrompt').value = '';
     state.chatLog.push({ role: 'user', text: txt });
-    const plan = EditorLo.DirectorEngine.proposePlanFromChat(txt, state);
-    state.pendingPlan = plan;
-    state.chatLog.push({ role: 'ai', text: `${plan.summary} Bấm "Duyệt & Chạy" bên dưới.` });
-    renderChat(); savePrefs();
-    $('pendingPlanTitle').textContent = plan.summary;
-    $('pendingPlanList').innerHTML = plan.actions.map((a) => `<li>${escapeHtml(a)}</li>`).join('');
-    $('pendingPlanCard').style.display = 'flex';
+    renderChat();
+
+    // If Gemini API Key is set AND we already have scenes -> let REAL Gemini AI Agent directly edit the timeline!
+    if (state.geminiApiKey.trim().length > 10 && state.media.length && state.scenes.length && EditorLo.AIAgent) {
+      state.chatLog.push({ role: 'ai', text: '🤖 AI Agent đang đọc timeline hiện tại và thực hiện yêu cầu của bạn...' });
+      renderChat();
+      setMobStatus('RUNNING', 'AI Agent đang sửa timeline...');
+      try {
+        pushUndoSnapshot('Trước lệnh: ' + txt.slice(0, 24));
+        const res = await EditorLo.AIAgent.callGeminiAgentEdit(state, txt, (st) => { $('runStatus').textContent = st; });
+        const pr = res.planRes;
+        if (pr.aspect && ['9:16', '16:9', '1:1'].includes(pr.aspect)) { state.aspect = pr.aspect; $('selectAspect').value = pr.aspect; syncCanvasAspect(); }
+        if (pr.themePack && EditorLo.ThemePacks.THEME_PACKS.some((p) => p.id === pr.themePack)) { state.themePackId = pr.themePack; $('selectThemePack').value = pr.themePack; }
+        state.scenes = pr.scenes;
+        state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
+        state.playhead = 0;
+        renderScenes(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true); savePrefs();
+        state.chatLog[state.chatLog.length - 1] = { role: 'ai', text: `🤖 (${res.model}) ${res.reply}` };
+        setMobStatus('DONE', 'AI Agent sửa xong');
+        renderChat();
+        toast('AI Agent đã cập nhật trực tiếp lên Timeline! (Có thể bấm ↩ Hoàn tác)');
+        return;
+      } catch (err) {
+        state.chatLog[state.chatLog.length - 1] = { role: 'ai', text: `⚠ Gemini Agent lỗi (${err.message}) -> chuyển sang Agent cục bộ...` };
+        renderChat();
+        setMobStatus('READY', '');
+      }
+    }
+
+    // Smart Offline Local Agent (supports direct scene deletion/swapping/duration trim/pacing + settings patches!)
+    if (EditorLo.AIAgent) {
+      const loc = EditorLo.AIAgent.runLocalAgentEdit(state, txt);
+      const p = loc.patch || {};
+      if (typeof p.noScriptMode === 'boolean') state.noScriptMode = p.noScriptMode;
+      if (p.themePackId) state.themePackId = p.themePackId;
+      if (p.aspect) { state.aspect = p.aspect; syncCanvasAspect(); }
+      if (typeof p.safeZone916 === 'boolean') state.safeZone916 = p.safeZone916;
+      if (p.captionMode) state.captionMode = p.captionMode;
+      if (typeof p.autoCutSilence === 'boolean') state.autoCutSilence = p.autoCutSilence;
+      if (typeof p.removeFillers === 'boolean') state.removeFillers = p.removeFillers;
+      if (typeof p.enableSfx === 'boolean') state.enableSfx = p.enableSfx;
+      if (typeof p.enableBgm === 'boolean') state.enableBgm = p.enableBgm;
+      if (p.presetId) applyLutPreset(p.presetId);
+      syncAllInputs();
+
+      if (loc.mutatedTimeline) {
+        pushUndoSnapshot('Trước lệnh: ' + txt.slice(0, 24));
+        state.scenes = loc.scenes;
+        state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
+        state.playhead = 0;
+        renderScenes(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true);
+        state.chatLog.push({ role: 'ai', text: '🤖 ' + loc.reply });
+        renderChat(); savePrefs();
+        toast('AI Agent đã chỉnh sửa Timeline!');
+        return;
+      }
+      if (loc.needsRebuild && state.media.length) {
+        state.chatLog.push({ role: 'ai', text: '🤖 ' + loc.reply + ' — Đang dựng lại...' });
+        renderChat(); savePrefs();
+        if (p.runAutoGrade) runAutoGrade();
+        await runAutoEdit(state.geminiApiKey.trim().length > 10);
+        return;
+      }
+      state.chatLog.push({ role: 'ai', text: '🤖 ' + loc.reply });
+      renderChat(); savePrefs();
+      return;
+    }
   }
+
   async function confirmPendingPlan() {
     if (!state.pendingPlan) return;
     const p = state.pendingPlan.patch || {};
@@ -896,7 +1222,7 @@
     if (p.presetId) applyLutPreset(p.presetId);
     syncAllInputs(); $('pendingPlanCard').style.display = 'none'; state.pendingPlan = null;
     if (p.runAutoGrade) runAutoGrade();
-    if (state.media.length) await runAutoEdit(false);
+    if (state.media.length) await runAutoEdit(state.geminiApiKey.trim().length > 10);
     state.chatLog.push({ role: 'ai', text: 'Đã chạy xong kế hoạch!' });
     renderChat(); savePrefs();
   }
@@ -909,7 +1235,7 @@
   }
 
   function openSettingsModal() {
-    $('modalTitle').textContent = 'Cài đặt Editor Lỏ Mobile v2.9';
+    $('modalTitle').textContent = 'Cài đặt Editor Lỏ Mobile v3.0';
     $('modalBodySettings').style.display = 'flex'; $('modalBodyCode').style.display = 'none';
     $('modalBackdrop').style.display = 'flex';
   }
@@ -1294,6 +1620,26 @@
     document.querySelectorAll('.dir-opt').forEach((btn) => btn.addEventListener('click', () => { state.directorTarget = btn.dataset.target; updateDirectorModeUI(); savePrefs(); }));
     document.querySelectorAll('#agentToolSwitch .seg-opt').forEach((btn) => btn.addEventListener('click', () => { state.agentTool = btn.dataset.agent; updateDirectorModeUI(); savePrefs(); }));
     $('btnRunGeminiDirector').addEventListener('click', () => runAutoEdit(true));
+    
+    $('btnPasteJsonAutoGo').addEventListener('click', async () => {
+      if (!state.media.length) { toast('Nạp video/ảnh ở tab Nguồn trước đã!'); return; }
+      try {
+        const clipTxt = await navigator.clipboard.readText();
+        if (!clipTxt || !clipTxt.includes('{')) { toast('Clipboard chưa có mã JSON từ Antigravity/AI.'); return; }
+        $('txtDirectorJson').value = clipTxt;
+        $('rawJsonWrap').style.display = 'block';
+        applyDirectorJson(clipTxt);
+        if (state.scenes.length && window.innerWidth <= 920) {
+          document.querySelectorAll('.mnav-btn').forEach((b) => b.classList.toggle('active', b.dataset.mview === 'preview'));
+          $('studioBody').setAttribute('data-mobile-view', 'preview');
+        }
+      } catch (_) {
+        $('rawJsonWrap').style.display = 'block';
+        $('txtDirectorJson').focus();
+        toast('Hãy dán JSON vào khung bên dưới rồi bấm Áp dụng.');
+      }
+    });
+
     $('btnCopyAgentPrompt').addEventListener('click', () => copyDirectorPrompt('ai_agent'));
     $('btnCopyChatPrompt').addEventListener('click', () => copyDirectorPrompt('ai_chat'));
     $('btnSheetChat').addEventListener('click', shareContactSheet);
@@ -1317,7 +1663,19 @@
       const md = EditorLo.DirectorEngine.generateProjectMarkdown(state, EditorLo.DirectorEngine.runSelfQC(state));
       openCodeModal('Ghi chú phiên làm việc — project.md', md, `${state.projectName}_project.md`);
     });
-    $('btnRunAutoEdit').addEventListener('click', () => runAutoEdit(false));
+    
+    $('btnUndoAgent').addEventListener('click', () => {
+      if (!state.undoStack || !state.undoStack.length) { toast('Chưa có lịch sử để hoàn tác.'); return; }
+      const snap = state.undoStack.pop();
+      state.scenes = snap.scenes;
+      state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
+      state.playhead = 0;
+      if (!state.undoStack.length) $('btnUndoAgent').style.display = 'none';
+      renderScenes(); renderWaveform(); refreshQC(); syncVideoSourceAndDraw(true);
+      toast(`Đã hoàn tác: ${snap.label}`);
+    });
+
+    $('btnRunAutoEdit').addEventListener('click', () => runAutoEdit(state.geminiApiKey.trim().length > 10));
 
     // Preview & Timeline
     $('btnPlayPause').addEventListener('click', () => (state.isPlaying ? stopPlayback() : startPlayback()));

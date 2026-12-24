@@ -1,6 +1,6 @@
 {
-  "version": "2.9.0",
+  "version": "3.0.0",
   "released": "2026-12-24",
-  "build": "20261224-v2.9.0",
-  "notes": "Nâng cấp lõi SFX thông minh (v2.9): Nhập kho SFX cá nhân trên điện thoại, tự đo đỉnh sóng âm (Peak-Aligned Anchor), chống lặp ngữ cảnh, soft limiter chống rè và xuất riêng track SFX.wav."
+  "build": "20261224-v3.0.0",
+  "notes": "Editor Lo Mobile v3.0: Fix triệt để xuất video bị chớp đen/giật/ảnh tĩnh (Video Pool in-viewport + Audio WebAudio tách biệt + Pause/Resume khi seek + mượt Ken Burns & Crossfade); Fix nhận đủ B-Roll overlay giữ nguyên tiếng A-Roll từ JSON; Khôi phục Contact Sheet 3 khung/clip; Nâng cấp AI Agent tự chủ 4 bước + Chat sửa thẳng Timeline + Hoàn tác 1 chạm."
 }

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0d0f14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Editor Lỏ v2.9 — Mobile Studio</title>
+  <title>Editor Lỏ v3.0 — Mobile Studio</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
         <div class="logo">
           <img src="./icons/icon-192.png" alt="Editor Lỏ" />
           <div class="logo-text">
-            <span class="brand-name">Editor Lỏ <small class="ver-tag">v2.9</small></span>
+            <span class="brand-name">Editor Lỏ <small class="ver-tag">v3.0</small></span>
             <span class="runtime-pill" id="runtimeBadge">Mobile</span> <span class="status-chip" id="mobStatusChip">SẴN SÀNG</span>
           </div>
         </div>
@@ -28,7 +28,7 @@
         <button class="btn btn-xs" id="btnSettings">⚙ API</button>
         <button class="btn btn-xs" id="btnPwaUpdate" title="Kiểm tra &amp; cập nhật bản mới nhất (PWA)">↻</button>
         <button class="btn btn-xs" id="btnTheme">☀</button>
-        <button class="btn btn-xs btn-green" id="btnExportMobileCapCut">Xuất sang CapCut</button>
+        <button class="btn btn-xs btn-green" id="btnExportMobileCapCut">Xuất CapCut</button>
       </div>
     </header>
 
@@ -254,10 +254,19 @@
 
               <div id="modeAutoGemini" class="dir-panel">
                 <div class="row" style="justify-content:space-between;align-items:flex-start;">
-                  <span class="muted-note" id="geminiKeyHint">Gắn API Key để gọi Gemini 4 / 3.8 tự dựng video, hoặc chạy tự động offline.</span>
-                  <button class="btn btn-xs" id="btnOpenApiKey">API Key</button>
+                  <span class="muted-note" id="geminiKeyHint">Gắn API Key để kích hoạt AI Agent tự chủ 4 bước (Quét → Dựng → Soi chéo Judge → Sửa lỗi).</span>
+                  <button class="btn btn-xs" id="btnOpenApiKey">⚙ API Key</button>
                 </div>
-                <button class="btn btn-primary" style="width:100%;" id="btnRunGeminiDirector">▶ Tự động AI Dựng Kịch Bản Ngay</button>
+                <div class="row">
+                  <button class="btn btn-primary" style="flex:1;" id="btnRunGeminiDirector">🤖 Chạy AI Agent Tự Chủ (4 Bước)</button>
+                  <button class="btn btn-xs" id="btnUndoAgent" style="display:none;" title="Hoàn tác lần sửa AI gần nhất">↩ Hoàn tác</button>
+                </div>
+                <div class="agent-steps" id="agentStepTracker">
+                  <div class="agent-step-row" id="agStep1">○ 1. Quét thoại VAD, độ mượt B-Roll &amp; Contact Sheet 3 khung</div>
+                  <div class="agent-step-row" id="agStep2">○ 2. AI Đạo diễn lập kịch bản &amp; phối B-Roll đè tiếng A-Roll</div>
+                  <div class="agent-step-row" id="agStep3">○ 3. Soi chéo Judge &amp; Dọn gọn (Tidy up + Self-QC)</div>
+                  <div class="agent-step-row" id="agStep4">○ 4. Nạp Timeline sẵn sàng Xem trước &amp; Xuất mượt</div>
+                </div>
               </div>
 
               <div id="modeAiAgent" class="dir-panel" style="display:none;">
@@ -265,8 +274,11 @@
                   <button class="seg-opt active" data-agent="antigravity">Antigravity</button>
                   <button class="seg-opt" data-agent="claude">Claude Code</button>
                 </div>
-                <button class="btn btn-primary" style="width:100%;" id="btnCopyAgentPrompt">Copy Lệnh Antigravity</button>
-                <div class="muted-note">Dán lệnh cho Antigravity hoặc Claude Code, rồi dán khối JSON trả về vào khung dưới.</div>
+                <div class="row">
+                  <button class="btn btn-primary" style="flex:1;" id="btnCopyAgentPrompt">Copy Lệnh Antigravity</button>
+                  <button class="btn btn-green" id="btnPasteJsonAutoGo" title="Tự đọc JSON từ Clipboard, áp dụng và chuyển ngay sang Xem/Xuất">📋 Dán JSON → Dựng ngay</button>
+                </div>
+                <div class="muted-note"><strong>Lưu ý trên Điện thoại:</strong> Android/iOS chặn app ngoài ghi trực tiếp vào thư mục dự án của CapCut Mobile. Muốn <strong>1 chạm không cần JSON</strong> hãy dùng tab <strong>Tự động AI (Gemini Key)</strong>; còn dùng Antigravity PC thì dán JSON vào nút xanh bên trên để xuất video MP4 gửi thẳng sang CapCut Mobile (hoặc xuất gói .ZIP cho CapCut PC).</div>
               </div>
 
               <div id="modeAiChat" class="dir-panel" style="display:none;">
@@ -299,11 +311,12 @@
             </section>
 
             <section class="block">
-              <div class="block-head"><div class="block-title">Ra lệnh nhanh</div></div>
+              <div class="block-head"><div class="block-title">🤖 Chat AI Agent — Sửa trực tiếp Timeline</div></div>
               <div class="quick-chips">
-                <button class="chip-btn" data-prompt="Không cần kịch bản, dựng kiểu Salon làm đẹp 9:16, áp màu salon tươi sáng, cắt khoảng lặng và thêm âm nhẹ">Salon / Tóc 9:16</button>
-                <button class="chip-btn" data-prompt="Dựng Review 16:9 ngang, phụ đề câu đầy đủ, tự cân màu đẹp">Review 16:9 Ngang</button>
-                <button class="chip-btn" data-prompt="Dựng Recap nhịp nhanh, màu ấm điện ảnh, chữ 2 từ in hoa">Recap nhanh</button>
+                <button class="chip-btn" data-prompt="Rút gọn video còn 15 giây, nhịp nhanh hơn, giữ các đoạn đẹp nhất">Rút gọn 15s</button>
+                <button class="chip-btn" data-prompt="Viết lại phụ đề tiếng Việt ngắn gọn bắt mắt đúng nội dung, thêm hiệu ứng chuyển cảnh mượt">Viết lại phụ đề</button>
+                <button class="chip-btn" data-prompt="Dựng Salon 9:16 tươi sáng, cắt khoảng lặng và thêm âm nhẹ">Salon 9:16</button>
+                <button class="chip-btn" data-prompt="Dọn gọn timeline bỏ cảnh trùng, đẩy nhịp nhanh kiểu TikTok">Dọn gọn &amp; Nhanh</button>
               </div>
               <div class="chat-box" id="chatBox"></div>
               <div id="pendingPlanCard" class="plan-card" style="display:none;">
@@ -315,7 +328,7 @@
                 </div>
               </div>
               <div class="chat-input-row">
-                <input type="text" id="inputChatPrompt" placeholder="Gõ lệnh (vd: dựng kiểu salon 9:16, đổi 16:9 ngang...)" />
+                <input type="text" id="inputChatPrompt" placeholder="Ra lệnh sửa timeline (vd: rút gọn 15s, xóa cảnh 2, viết phụ đề hay hơn...)" />
                 <button class="btn btn-sm btn-primary" id="btnSendChat">Gửi</button>
               </div>
             </section>
@@ -585,6 +598,7 @@
   <script src="./pro-tools.js"></script>
   <script src="./smart-workflow.js"></script>
   <script src="./director-engine.js"></script>
+  <script src="./ai-agent-engine.js"></script>
   <script src="./capcut-engine.js"></script>
   <script src="./mobile-exporter.js"></script>
   <script src="./native-bridge.js"></script>
