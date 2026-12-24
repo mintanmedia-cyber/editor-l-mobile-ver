@@ -51,10 +51,11 @@
       peaks: Array.from({ length: 80 }, (_, i) => 0.15 + 0.5 * Math.abs(Math.sin(i * 0.45))),
       totalSec: dur, savedSec: 0, decoded: false, hasSpeech: false, speechRatio: 0, noiseFloor: -45
     };
-    if (!mediaItem.fileObj || mediaItem.type === 'image' || mediaItem.fileObj.size > 200 * 1024 * 1024) return fallback;
+    if (mediaItem.type === 'image' || (!mediaItem.fileObj && !mediaItem.objectUrl)) return fallback;
+    if (mediaItem.fileObj && mediaItem.fileObj.size > 200 * 1024 * 1024) return fallback;
     try {
       const ctx = await ensureAudioContext();
-      const arrBuf = await mediaItem.fileObj.arrayBuffer();
+      const arrBuf = mediaItem.fileObj ? await mediaItem.fileObj.arrayBuffer() : await (await fetch(mediaItem.objectUrl)).arrayBuffer();
       const audioBuf = await ctx.decodeAudioData(arrBuf.slice(0));
       const ch0 = audioBuf.getChannelData(0);
       const sr = audioBuf.sampleRate;

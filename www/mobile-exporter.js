@@ -96,11 +96,12 @@
     const map = new Map();
     if (!audioCtx) return map;
     for (const m of (mediaList || [])) {
-      if (!m || m.type !== 'video' || !m.fileObj || m.playable === false) continue;
-      if (m.fileObj.size > 180 * 1024 * 1024) continue;
+      if (!m || m.type !== 'video' || m.playable === false) continue;
+      if (m.fileObj && m.fileObj.size > 180 * 1024 * 1024) continue;
       if (m._decodedAudioBuffer) { map.set(m.id, m._decodedAudioBuffer); continue; }
       try {
-        const ab = await m.fileObj.arrayBuffer();
+        const ab = m.fileObj ? await m.fileObj.arrayBuffer() : (m.objectUrl ? await (await fetch(m.objectUrl)).arrayBuffer() : null);
+        if (!ab) continue;
         const decoded = await audioCtx.decodeAudioData(ab.slice(0));
         m._decodedAudioBuffer = decoded;
         map.set(m.id, decoded);
@@ -131,11 +132,12 @@
     const totalDur = scenes.reduce((sum, sc) => sum + Math.max(0.25, Number(sc.duration) || 1), 0);
     if (totalDur <= 0.1) throw new Error('Thời lượng timeline quá ngắn.');
 
-    // Render canvas (720p crisp portrait/landscape/square)
+    // Render canvas: supports Full-HD 1080p (default) or fast 720p
+    const is1080 = options.quality !== '720p' && state.exportQuality !== '720p';
     const canvas = document.createElement('canvas');
-    if (state.aspect === '9:16') { canvas.width = 720; canvas.height = 1280; }
-    else if (state.aspect === '1:1') { canvas.width = 720; canvas.height = 720; }
-    else { canvas.width = 1280; canvas.height = 720; }
+    if (state.aspect === '9:16') { canvas.width = is1080 ? 1080 : 720; canvas.height = is1080 ? 1920 : 1280; }
+    else if (state.aspect === '1:1') { canvas.width = is1080 ? 1080 : 720; canvas.height = is1080 ? 1080 : 720; }
+    else { canvas.width = is1080 ? 1920 : 1280; canvas.height = is1080 ? 1080 : 720; }
     const mainCtx = canvas.getContext('2d');
 
     // Dual frame buffers:
@@ -232,7 +234,8 @@
       tracks.push(...destNode.stream.getAudioTracks());
     }
     const combinedStream = new MediaStream(tracks);
-    const recOptions = mime ? { mimeType: mime, videoBitsPerSecond: 7200000 } : { videoBitsPerSecond: 7200000 };
+    const bps = is1080 ? 9600000 : 6200000;
+    const recOptions = mime ? { mimeType: mime, videoBitsPerSecond: bps } : { videoBitsPerSecond: bps };
     const recorder = new MediaRecorder(combinedStream, recOptions);
     const chunks = [];
     recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };

@@ -1,6 +1,6 @@
 {
-  "version": "3.0.0",
+  "version": "3.1.0",
   "released": "2026-12-24",
-  "build": "20261224-v3.0.0",
-  "notes": "Editor Lo Mobile v3.0: Fix triệt để xuất video bị chớp đen/giật/ảnh tĩnh (Video Pool in-viewport + Audio WebAudio tách biệt + Pause/Resume khi seek + mượt Ken Burns & Crossfade); Fix nhận đủ B-Roll overlay giữ nguyên tiếng A-Roll từ JSON; Khôi phục Contact Sheet 3 khung/clip; Nâng cấp AI Agent tự chủ 4 bước + Chat sửa thẳng Timeline + Hoàn tác 1 chạm."
+  "build": "20261224-v3.1.0",
+  "notes": "Editor Lo Mobile v3.1 (Hướng A+B): Thiết kế lại siêu gọn 3 tab (Dựng · Xem & Sửa · Công cụ), bỏ 60% nút thừa; Tích hợp lõi xuất phần cứng AndroidX Media3 Transformer 1080p H.264 MP4 (tự đọc & tone-map HEVC 10-bit/HDR, lưu thẳng Thư viện Movies/EditorLo, 1 chạm gửi CapCut) + nâng cấp bộ xuất Web 1080p."
 }

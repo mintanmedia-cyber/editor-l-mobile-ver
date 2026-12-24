@@ -1,4 +1,4 @@
-name: Build Editor Lo v3.0.0 Mobile (Android APK & iOS IPA)
+name: Build Editor Lo v3.1.0 Mobile (Android APK & iOS IPA)
 
 on:
   workflow_dispatch:
@@ -27,11 +27,12 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             v="${GITHUB_REF_NAME#v}"
           else
-            v=$(node -p "require('./package.json').version || '3.0.0'")
+            v=$(node -p "require('./package.json').version || '3.1.0'")
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm install
       - run: npx cap add android
+      - run: node scripts/inject_android_native.mjs
       - run: npx cap sync android
       - run: |
           cd android
@@ -52,7 +53,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: "Editor Lo v${{ steps.ver.outputs.version }} Mobile: Android APK, iOS IPA & Offline HTML"
+          name: "Editor Lo v${{ steps.ver.outputs.version }} Mobile: Android Media3 1080p APK, iOS IPA & Offline HTML"
           body_path: README.md
           files: |
             dist/EditorLo-v${{ steps.ver.outputs.version }}-Android.apk
@@ -74,7 +75,7 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             v="${GITHUB_REF_NAME#v}"
           else
-            v=$(node -p "require('./package.json').version || '3.0.0'")
+            v=$(node -p "require('./package.json').version || '3.1.0'")
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm install
@@ -120,7 +121,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: "Editor Lo v${{ steps.ver.outputs.version }} Mobile: Android APK, iOS IPA & Offline HTML"
+          name: "Editor Lo v${{ steps.ver.outputs.version }} Mobile: Android Media3 1080p APK, iOS IPA & Offline HTML"
           files: ios/App/EditorLo-v${{ steps.ver.outputs.version }}-iOS-Unsigned.ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

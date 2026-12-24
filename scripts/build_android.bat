@@ -1,9 +1,9 @@
 @echo off
-cd /d "%~dp0.."
 call npm install
 if not exist android call npx cap add android
+node scripts\inject_android_native.mjs
 call npx cap sync android
 cd android
 call gradlew.bat assembleDebug
-echo APK tai: android\app\build\outputs\apk\debug\app-debug.apk
+echo [XONG] APK nam tai: android\app\build\outputs\apk\debug\app-debug.apk
 pause
