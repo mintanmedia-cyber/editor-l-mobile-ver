@@ -1,6 +1,6 @@
 {
-  "version": "3.3.1",
+  "version": "3.4.0",
   "released": "2026-12-25",
-  "build": "20261225-v3.3.1",
-  "notes": "Editor Lo Mobile v3.3.1: Sua loi kiem tra cap nhat OTA tren APK Android (truy van truc tiep GitHub thay vi doc version.json cuc bo trong APK, tu dong hien nut Tai APK moi 1 cham) + toan bo nang cap v3.3 (2-Pass Director, 360p Video Proxy, Media3 Multi-Track 1080p, Native HEVC Audio VAD & Phu de da cau dong)."
+  "build": "20261225-v3.4.0",
+  "notes": "Editor Lo Mobile v3.4: (1) Giao dien moi than thien & thong minh (thanh Filmstrip ngang kieu CapCut, nut Dung ngay noi 1 ngon cai, Goi y thong minh theo clip & The tom tat AI vua dung, giu nguyen 100% bang mau goc); (2) Khoa canh (Lock Scene) chong AI sua de; (3) Phu de Karaoke sang tung tu + VAD dem tho kieu auto-editor; (4) WebCodecs + Mp4Muxer xuat MP4 nhanh gap 3-5 lan tren Web/iOS."
 }

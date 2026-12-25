@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Editor Lỏ v3.3.1 Mobile</title>
+  <title>Editor Lỏ v3.4 Mobile</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -18,7 +18,7 @@
       <div class="brand">
         <img src="./icons/icon-192.png" alt="EL" />
         <span class="brand-title">Editor Lỏ</span>
-        <span class="ver-pill">v3.3.1</span>
+        <span class="ver-pill">v3.4</span>
         <span class="hw-pill" id="engineBadge">Web HD</span>
       </div>
       <div class="topbar-actions">
@@ -57,6 +57,10 @@
           </div>
 
           <div class="media-strip" id="mediaStrip" style="display:none;"></div>
+          <div class="smart-tip" id="smartContextTip">
+            <span class="smart-tip-txt" id="smartContextText">Gợi ý thông minh</span>
+            <button class="btn btn-sm btn-primary" id="btnSmartTipAction" style="padding:4px 9px;font-size:11px;">Áp dụng</button>
+          </div>
           <input type="file" id="fileInputWeb" accept="video/*,image/*,.srt,.txt,.cube" multiple hidden />
         </div>
 
@@ -129,7 +133,8 @@
               <div style="flex:1;">
                 <div class="sub-text" style="margin-bottom:4px;">Kiểu phụ đề</div>
                 <select id="selectCaptionMode">
-                  <option value="2word_upper">2 từ IN HOA (TikTok/Reels)</option>
+                  <option value="karaoke_word">Karaoke sáng từng từ (CapCut/Hormozi)</option>
+                  <option value="2word_upper" selected>2 từ IN HOA (TikTok/Reels)</option>
                   <option value="sentence">Câu ngắn tiếng Việt</option>
                   <option value="none">Không chèn chữ</option>
                 </select>
@@ -253,13 +258,22 @@
           </div>
         </div>
 
-        <!-- Reorderable Storyboard Scene List -->
+        <!-- AI Edit Receipt + Filmstrip / List Storyboard -->
+        <div class="ai-receipt" id="aiReceiptBar">
+          <span class="ai-receipt-dot"></span>
+          <span id="aiReceiptText">AI đã dựng xong</span>
+        </div>
+
         <div class="card">
           <div class="card-head">
-            <div class="card-title">Danh sách cảnh <span class="sub-text" id="lblSceneStats">(0 cảnh)</span></div>
-            <span class="sub-text">↑↓ đổi thứ tự · Chạm để sửa</span>
+            <div class="card-title">Timeline <span class="sub-text" id="lblSceneStats">(0 cảnh)</span></div>
+            <div class="view-toggle" id="sceneViewToggle">
+              <button type="button" class="active" data-sview="filmstrip">Phim</button>
+              <button type="button" data-sview="list">Danh sách</button>
+            </div>
           </div>
-          <div class="scene-list" id="sceneList">
+          <div class="filmstrip-wrap" id="sceneFilmstrip"></div>
+          <div class="scene-list" id="sceneList" style="display:none;">
             <div class="sub-text">Chưa có cảnh nào — sang tab Dựng để bắt đầu.</div>
           </div>
         </div>
@@ -295,6 +309,15 @@
         </div>
       </section>
     </main>
+
+    <!-- v3.4 STICKY SMART ACTION BAR (1-thumb Auto Edit on Tab 1!) -->
+    <div class="sticky-cta-bar" id="stickyCtaBar">
+      <div class="sticky-cta-meta">
+        <div class="sticky-cta-title" id="stickyCtaTitle">0 clip sẵn sàng</div>
+        <div class="sticky-cta-sub" id="stickyCtaSub">9:16 · Tự động</div>
+      </div>
+      <button class="btn btn-primary" id="btnStickyAutoEdit" style="padding:10px 16px;font-weight:700;">▶ Dựng ngay</button>
+    </div>
 
     <!-- 3 COHESIVE BOTTOM TABS -->
     <nav class="bottom-nav">
@@ -435,6 +458,7 @@
         </select>
       </div>
       <label class="check-row"><input type="checkbox" id="chkScMute" /> 🔇 Tắt tiếng gốc ở cảnh này</label>
+      <label class="check-row"><input type="checkbox" id="chkScLock" /> 🔒 Khóa cảnh này (AI Agent sẽ không sửa/xóa khi bạn chat)</label>
       <div class="row">
         <button class="btn btn-sm" style="color:var(--danger);" id="btnDeleteScene">Xóa</button>
         <button class="btn btn-sm" id="btnDuplicateScene">Nhân đôi</button>
@@ -498,6 +522,8 @@
   <script src="./director-engine.js"></script>
   <script src="./ai-agent-engine.js"></script>
   <script src="./capcut-engine.js"></script>
+  <script src="./vendor/mp4-muxer.js"></script>
+  <script src="./webcodecs-exporter.js"></script>
   <script src="./mobile-exporter.js"></script>
   <script src="./native-bridge.js"></script>
   <script src="./app.js"></script>

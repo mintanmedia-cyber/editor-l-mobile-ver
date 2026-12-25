@@ -1,4 +1,4 @@
-# Editor Lỏ v3.3 Mobile: 2-Pass AI Director, 360p Video Proxy, Multi-Track Media3 1080p & Native HEVC Speech Audio
+# Editor Lỏ v3.4 Mobile: Smart Filmstrip UI, WebCodecs Fast MP4, Karaoke Captions, Scene Lock & Multi-Track Media3 1080p
 
 [English](#english) | [Tiếng Việt](#tiếng-việt)
 
@@ -6,44 +6,42 @@
 
 ## English
 
-### Core Editorial & Engine Upgrades in Mobile v3.3 (Phase 1 + Phase 2)
-1. **True Multi-Track A-Roll + B-Roll Media3 1080p Exporter (`native-android/EditorLoNativePlugin.java`):**
-   - Fixes B-Roll voice dropouts: when B-Roll visual overlays play over A-Roll speech, AndroidX Media3 now renders **Sequence 0 (Video + GPU Color + GPU Zoom + Dynamic Multi-Cue Subtitles)** independently alongside **Sequence 1 (Continuous A-Roll Speech Audio)** and **Sequence 2 (Auto-Ducked BGM + Peak-Aligned SFX)**.
-   - Dynamic multi-cue subtitles: long talking scenes keep **all** timed subtitle cues instead of freezing only the first sentence, synced across Live Preview, Web Exporter, and Android Media3 Hardware Export.
-   - Offline Auto-Edit also overlays B-Roll visually on top of A-Roll audio instead of interrupting speech.
-2. **Native Hardware Audio Decode & Multi-Sheet Contact Sheets (HEVC / HDR / 4K Safe):**
-   - Decodes phone clips directly via Android `MediaExtractor` + `MediaCodec` into native Adaptive VAD (`speechMap`) and `12kHz mono WAV` speech audio, preventing WebView `AudioContext` silent failures on HEVC 10-bit / Dolby Vision HDR / large 4K clips.
-   - Expands Contact Sheets from 16 tiles to **up to 3 sheets (36 tiles, 4 frames/clip)** so Gemini clearly sees action progression across every clip.
-3. **2-Pass AI Director + Real 360p Video Proxy + Visual Judge V2 & QC Gate:**
-   - **Pass 1 (Source Logger):** Fast Gemini Flash pass extracts exact Vietnamese `transcript` timestamps and per-clip `shot_log` (`shot_type`, `subject`, `energy`, `best_in_ms`, `best_out_ms`).
-   - **Pass 2 (Master Director + 360p Video Proxy):** On Android APK, Media3 builds a compact labeled `360p H.264` proxy video and streams it to the Gemini File API so AI watches **real motion and speech** (with automatic fallback to Multi-Sheet Contact Sheets + 12kHz WAV on Web/iOS or large files, and automatic cleanup after editing).
-   - **Visual & Context-Aware Judge V2 + Deterministic QC Gate:** Judge V2 inspects the blueprint together with the Pass 1 transcript/shot log and Contact Sheet, followed by deterministic QC clamping clip durations, removing `<0.45s` glitches, and deduplicating consecutive B-Roll windows.
-   - **Visual AI Agent Chat:** Follow-up chat edits now attach the Contact Sheets and Pass 1 source log while preserving A-Roll voice underneath B-Roll overlays.
+### What's New in Mobile v3.4 (Core + Smart UI/UX Upgrade, Original Palette Preserved)
+1. **Smarter, Friendlier Mobile UI/UX (100% Original Dark/Light Color Palette):**
+   - **Sticky 1-Thumb Bottom Action Bar (Tab 1):** As soon as clips are loaded, a sleek floating **`Dựng ngay`** bar appears above the bottom tabs showing clip count & active AI engine (no endless scrolling).
+   - **Smart Context Guidance Bar:** Automatically detects footage type (no API key / silent clips / talking clips) and offers 1-tap smart presets (e.g., enable Beat-Cut music or Karaoke word captions).
+   - **CapCut-Style Horizontal Filmstrip Timeline + AI Edit Receipt (Tab 2):** Proportional thumbnail strip with color-coded A-Roll vs B-Roll borders, 1-tap **Filmstrip / List** view toggle, and a concise **AI Edit Receipt** summarizing silences cut, B-Roll overlays, and rejected shaky clips.
+2. **Scene Lock (`🔒`) Across Manual Edits, AI Agent Chat & Tidy Up:**
+   - Lock any finished scene with 1 tap on the Filmstrip, List, or Scene Inspector; both **Gemini AI Agent** and **Offline Local Agent / Tidy Up** strictly preserve locked scenes.
+3. **WebCodecs + Mp4Muxer Fast Hardware Export (`www/webcodecs-exporter.js`):**
+   - Deterministic 30fps frame-by-frame MP4 export directly in Safari/iOS/Chrome Web browsers with offline mixed audio (A-Roll voice + Auto-Ducked BGM + Peak-Aligned SFX), automatically falling back to `MediaRecorder` when unavailable (Android APK continues using **AndroidX Media3 Multi-Track 1080p**).
+4. **Karaoke Word-by-Word Captions & Breath-Margin Speech-Band VAD:**
+   - New **Karaoke (`karaoke_word`)** caption style highlights the active spoken word in bright yellow over crisp white text.
+   - Upgraded VAD adds a 240Hz speech-band highpass + zero-crossing speech filter + Auto-Editor style `160ms/180ms` breath margins so Vietnamese word endings are never clipped.
+5. **All v3.3 Core Features Included:** 2-Pass Gemini Director (Pass 1 Source Logger -> Pass 2 360p Video Proxy via Gemini File API -> Visual Judge V2 + QC Gate), Multi-Track Media3 1080p Exporter, Native HEVC/HDR/4K Hardware Audio VAD, and live GitHub OTA update checker on Android APK.
 
 ### Live PWA & Downloads
 - **Live Web App (PWA Auto-Update):** https://mintanmedia-cyber.github.io/editor-l-mobile-ver/
-- **Direct Downloads (GitHub Releases):** Download `EditorLo-v3.3.1-Android.apk`, `EditorLo-v3.3.1-iOS-Unsigned.ipa`, and `Editor_Lo_v3.3.1_Mobile_Offline.html` directly from the GitHub Releases page (v3.3.1 also fixes in-app GitHub OTA version checking on Android APK with 1-tap APK download).
+- **Direct Downloads (GitHub Releases):** Download `EditorLo-v3.4.0-Android.apk`, `EditorLo-v3.4.0-iOS-Unsigned.ipa`, and `Editor_Lo_v3.4_Mobile_Offline.html` directly from the GitHub Releases page.
 
 ---
 
 ## Tiếng Việt
 
-### Nâng cấp cốt lõi về chất lượng dựng phim trên Mobile v3.3 (Chặng 1 + Chặng 2)
-1. **Lõi xuất đa kênh AndroidX Media3 Multi-Track 1080p (`native-android/EditorLoNativePlugin.java`):**
-   - Khắc phục triệt để lỗi mất tiếng người nói khi chèn cảnh phụ B-Roll: khi B-Roll phủ lên trên A-Roll, Media3 tách riêng **Track 0 (Hình ảnh + Màu GPU + Zoom GPU + Phụ đề đa câu động)** chạy song song với **Track 1 (Tiếng A-Roll liên tục không đứt quãng)** và **Track 2 (Nhạc nền Auto-Duck + SFX canh đỉnh)**.
-   - Phụ đề động nhiều câu trong cùng 1 cảnh: giữ đủ toàn bộ các câu thoại theo đúng thời điểm thay vì chỉ bám 1 câu đầu, đồng bộ cả Xem trước, Xuất Web và Xuất phần cứng Media3.
-   - Bộ dựng Offline cũng tự phủ hình B-Roll lên trên tiếng A-Roll thay vì cắt ngang lời nói.
-2. **Giải mã âm thoại phần cứng (HEVC / HDR / 4K) & Contact Sheet đa tờ:**
-   - Giải mã trực tiếp âm thanh bằng `MediaExtractor` + `MediaCodec` của Android để chạy VAD cắt im lặng và nén `12kHz WAV` chuẩn xác ngay cả với clip 4K, HEVC 10-bit hay Dolby Vision HDR (vốn hay bị WebView bỏ qua).
-   - Mở rộng Contact Sheet từ 16 ô lên **tối đa 3 tờ (36 ô, 4 khung hình/clip)** giúp Gemini nhìn rõ diễn biến hành động của từng clip.
-3. **Đạo diễn AI 2 vòng + Video Proxy 360p thật + Judge V2 có mắt & QC Gate:**
-   - **Vòng 1 (Source Logger):** Gemini Flash chạy nhanh để lập bảng `transcript` lời thoại kèm mốc giây và `shot_log` từng clip (góc máy, chủ thể, nhịp năng lượng, đoạn đẹp nhất).
-   - **Vòng 2 (Master Director + Video Proxy 360p):** Trên bản APK Android, Media3 tự nén video proxy `360p H.264` có gắn nhãn số thứ tự từng clip rồi nạp thẳng lên Gemini File API giúp AI **xem chuyển động thật và nghe tiếng thật** (tự động chuyển sang Contact Sheet đa tờ + WAV 12kHz trên Web/iOS hoặc khi file lớn, và tự xóa file tạm sau khi dựng xong).
-   - **Judge V2 có ngữ cảnh + Bộ lọc lỗi kỹ thuật QC Gate:** Vòng soi chéo Judge V2 được cấp cả `shot_log` + Contact Sheet để bắt lỗi chèn B-Roll sai ngữ cảnh, tiếp theo QC Gate tự kẹp mốc cắt an toàn, loại cảnh chớp `<0.45s` và bỏ trùng B-Roll liên tiếp.
-   - **Chat AI Agent nhìn được hình & nhớ thoại:** Khi ra lệnh sửa timeline bằng chat, AI được gửi kèm Contact Sheet + Source Log và giữ nguyên giọng A-Roll dưới lớp phủ B-Roll.
-4. **Sửa lỗi kiểm tra cập nhật OTA trên APK Android (v3.3.1):**
-   - Kiểm tra trực tiếp phiên bản mới nhất trên GitHub thay vì đọc file `version.json` cục bộ trong gói APK, tự hiển thị thanh thông báo kèm nút **Tải APK mới** 1 chạm.
+### Mới trong bản Mobile v3.4 (Nâng cấp Lõi + Giao diện thông minh, giữ nguyên 100% bảng màu gốc)
+1. **Giao diện thân thiện & thông minh hơn (Giữ nguyên bảng màu Dark/Light quen thuộc):**
+   - **Thanh bấm nổi 1 ngón cái (Tab 1 `Dựng`):** Ngay khi chọn clip xong, thanh **`▶ Dựng ngay`** tự nổi ngay trên thanh điều hướng dưới kèm trạng thái AI/số clip, không cần cuộn xuống cuối trang.
+   - **Gợi ý thông minh theo nguồn clip (Smart Context Bar):** Tự nhận diện footage (chưa gắn API / clip không tiếng / clip có lời thoại) để gợi ý bật nhanh Nhạc + Beat-Cut hoặc Phụ đề Karaoke chỉ bằng 1 chạm.
+   - **Thanh Filmstrip ngang kiểu CapCut Mobile + Thẻ "AI vừa dựng" (Tab 2 `Xem & Sửa`):** Hiển thị dải ảnh thumbnail tỷ lệ theo thời lượng từng cảnh, phân màu viền A-Roll / B-Roll rõ ràng, chuyển đổi linh hoạt **Phim / Danh sách** và hiện thẻ tóm tắt số giây im lặng đã cắt, B-Roll đã phủ và clip rung đã loại.
+2. **Khóa cảnh (`🔒`) chống AI sửa đè:**
+   - Bấm `🔒` ngay trên Filmstrip, Danh sách hoặc bảng Sửa cảnh; cả **Chat AI Agent (Gemini)** lẫn **Agent cục bộ / Dọn gọn** đều tuyệt đối giữ nguyên các cảnh bạn đã khóa.
+3. **Xuất MP4 WebCodecs + Mp4Muxer siêu nhanh trên iOS/Web (`www/webcodecs-exporter.js`):**
+   - Xuất MP4 chuẩn 30fps mượt cứng không rớt frame kèm trộn âm thanh offline (Thoại A-Roll + BGM Auto-Duck + SFX canh đỉnh), tự chuyển mượt về `MediaRecorder` nếu trình duyệt cũ không hỗ trợ (bản Android APK tiếp tục dùng **AndroidX Media3 Multi-Track 1080p**).
+4. **Phụ đề Karaoke sáng từng từ & VAD đệm thở kiểu `auto-editor`:**
+   - Thêm kiểu phụ đề **Karaoke sáng từng từ (CapCut/Hormozi)** tô vàng đúng từ đang nói.
+   - Nâng cấp bộ cắt im lặng với bộ lọc dải giọng nói 240Hz + lọc tạp âm ZCR + đệm thở `160ms/180ms` để không bao giờ cắt cụt chữ cuối tiếng Việt.
+5. **Đầy đủ lõi v3.3:** Đạo diễn AI 2 vòng + Video Proxy 360p qua Gemini File API + Judge V2 có mắt + QC Gate, Media3 Multi-Track 1080p giữ tiếng A-Roll dưới B-Roll, giải mã phần cứng HEVC/HDR/4K và kiểm tra cập nhật OTA thật từ GitHub trên APK.
 
 ### Dùng trực tiếp & Tải cài đặt
 - **Web App (PWA tự cập nhật trong 2 giây):** https://mintanmedia-cyber.github.io/editor-l-mobile-ver/
-- **Tải trực tiếp (GitHub Releases):** Tải `EditorLo-v3.3.1-Android.apk`, `EditorLo-v3.3.1-iOS-Unsigned.ipa`, và `Editor_Lo_v3.3.1_Mobile_Offline.html` ngay tại trang Releases.
+- **Tải trực tiếp (GitHub Releases):** Tải `EditorLo-v3.4.0-Android.apk`, `EditorLo-v3.4.0-iOS-Unsigned.ipa`, và `Editor_Lo_v3.4_Mobile_Offline.html` ngay tại trang Releases.

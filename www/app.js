@@ -4,15 +4,19 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.3.1';
+  const PWA_APP_VERSION = '3.4.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
   const REMOTE_RELEASE_PAGE = 'https://github.com/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
   let _pendingApkUrl = '';
+  let _smartTipAction = null;
 
   const state = {
     theme: 'dark',
+    activeView: 'create',
+    sceneViewMode: 'filmstrip',
+    _lastReceiptText: '',
     projectName: 'EditorLo_Mobile',
     aspect: '9:16',
     themePackId: 'auto',
@@ -145,16 +149,19 @@
   }
 
   function switchView(viewName) {
-    document.querySelectorAll('.view-pane').forEach((p) => p.classList.toggle('active', p.id === 'view-' + viewName));
-    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === viewName));
-    if (viewName === 'edit') {
+    state.activeView = viewName || 'create';
+    document.querySelectorAll('.view-pane').forEach((p) => p.classList.toggle('active', p.id === 'view-' + state.activeView));
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === state.activeView));
+    if (state.activeView === 'edit') {
       syncCanvasAspect();
       refreshExportFeatureTags();
+      renderSceneList();
       syncVideoSourceAndDraw(true);
     } else {
       stopPlayback();
-      if (viewName === 'projects') renderSavedProjects();
+      if (state.activeView === 'projects') renderSavedProjects();
     }
+    updateSmartContextBar();
   }
 
   function openSheet(id) {
@@ -475,11 +482,60 @@
     toast(bad ? `Đã nạp ${added} clip${dupTxt} (⚠ ${bad} file lỗi codec)` : `Đã nạp ${added} clip${dupTxt}!`);
   }
 
+  function updateSmartContextBar() {
+    const valid = state.media.filter((m) => m.playable !== false && !m.excluded);
+    const sticky = $('stickyCtaBar');
+    if (sticky) {
+      const showSticky = state.activeView === 'create' && valid.length > 0;
+      sticky.classList.toggle('show', showSticky);
+      if (showSticky) {
+        const hasAi = state.geminiApiKey.trim().length > 10;
+        const hasNat = Boolean(EditorLo.NativeBridge && EditorLo.NativeBridge.hasNativeMedia3());
+        $('stickyCtaTitle').textContent = `${valid.length} clip sẵn sàng · ${state.aspect}`;
+        $('stickyCtaSub').textContent = hasAi
+          ? (hasNat ? `AI Proxy 360p · ${state.geminiModel}` : `Gemini AI · ${state.geminiModel}`)
+          : 'Dựng Offline thông minh (chưa gắn Gemini API)';
+      }
+    }
+
+    const tip = $('smartContextTip');
+    if (!tip) return;
+    if (!valid.length) {
+      tip.classList.remove('show');
+      _smartTipAction = null;
+      return;
+    }
+    const totalDur = valid.reduce((s, m) => s + (Number(m.duration) || 3), 0);
+    const hasAi = state.geminiApiKey.trim().length > 10;
+    const allSilentGuess = state.muteOriginalAudio || valid.every((m) => m.type === 'image');
+    const speechCount = Object.values(state.speechMap || {}).filter((v) => v && v.hasSpeech).length;
+
+    if (!hasAi) {
+      $('smartContextText').textContent = `Đã nạp ${valid.length} clip (${fmtTime(totalDur)}). Gắn Gemini API Key để AI nghe thoại & xem hình thật!`;
+      $('btnSmartTipAction').textContent = 'Gắn API';
+      _smartTipAction = () => openSheet('sheetSettings');
+      tip.classList.add('show');
+    } else if (allSilentGuess && !state.bgmFile && !state.enableBgm) {
+      $('smartContextText').textContent = 'Clip không tiếng gốc: bật Nhạc nền dịu + Cắt bám nhịp để video có lực hơn.';
+      $('btnSmartTipAction').textContent = 'Bật nhạc';
+      _smartTipAction = () => { state.enableBgm = true; state.autoBeatCut = true; syncControlsFromState(); savePrefs(); updateSmartContextBar(); toast('Đã bật Nhạc nền dịu & Cắt bám nhịp!'); };
+      tip.classList.add('show');
+    } else if (speechCount > 0 && state.captionMode === 'none') {
+      $('smartContextText').textContent = `Phát hiện ${speechCount} clip có thoại: bật phụ đề Karaoke sáng từng từ?`;
+      $('btnSmartTipAction').textContent = 'Bật Karaoke';
+      _smartTipAction = () => { state.captionMode = 'karaoke_word'; syncControlsFromState(); savePrefs(); updateSmartContextBar(); toast('Đã bật phụ đề Karaoke sáng từng từ!'); };
+      tip.classList.add('show');
+    } else {
+      tip.classList.remove('show');
+      _smartTipAction = null;
+    }
+  }
+
   function renderMediaStrip() {
     const strip = $('mediaStrip'), dz = $('dropZone');
     $('lblMediaCount').textContent = `(${state.media.length})`;
     $('btnClearMedia').style.display = state.media.length ? 'inline-flex' : 'none';
-    if (!state.media.length) { strip.style.display = 'none'; dz.style.display = 'flex'; strip.innerHTML = ''; return; }
+    if (!state.media.length) { strip.style.display = 'none'; dz.style.display = 'flex'; strip.innerHTML = ''; updateSmartContextBar(); return; }
     dz.style.display = 'none';
     strip.style.display = 'flex';
     strip.innerHTML = state.media.map((m) => `
@@ -501,6 +557,7 @@
       renderMediaStrip();
       toast(m.pinned ? `★ Đã ghim ưu tiên: ${m.name}` : `Bỏ ghim: ${m.name}`);
     }));
+    updateSmartContextBar();
   }
 
   function showBuildProgress(text, pct) {
@@ -702,8 +759,15 @@
         switchView('edit');
         const saved = Object.values(speechMap).reduce((a, b) => a + (b.savedSec || 0), 0);
         const rejCnt = valid.filter((m) => !m.pinned && m._brollQuality && m._brollQuality.rejected).length;
-        const modelLbl = builtByAi && usedModelName ? ` (${usedModelName})` : (state._beatCutDurs ? ' (Khớp nhịp nhạc)' : '');
-        toast(`Xong ${state.scenes.length} cảnh${modelLbl}${rejCnt ? ` · loại ${rejCnt} clip rung giật` : ''}${saved > 0.2 ? ` · cắt ${saved.toFixed(1)}s im lặng` : ''}!`, 3500);
+        const brollCnt = state.scenes.filter((s) => s.track === 'b_roll').length;
+        const modelLbl = builtByAi && usedModelName ? usedModelName : (state._beatCutDurs ? 'Offline Beat-Cut' : 'Offline Thông minh');
+        const rcParts = [`${state.scenes.length} cảnh (${getTotalDuration().toFixed(1)}s)`, `AI: ${modelLbl}`];
+        if (saved > 0.2) rcParts.push(`cắt ${saved.toFixed(1)}s im lặng`);
+        if (brollCnt > 0) rcParts.push(`phủ ${brollCnt} B-Roll`);
+        if (rejCnt > 0) rcParts.push(`loại ${rejCnt} clip rung`);
+        state._lastReceiptText = rcParts.join(' · ');
+        renderSceneList();
+        toast(`Xong ${state.scenes.length} cảnh (${modelLbl})${rejCnt ? ` · loại ${rejCnt} clip rung` : ''}${saved > 0.2 ? ` · cắt ${saved.toFixed(1)}s im lặng` : ''}!`, 3500);
       }, 280);
     } finally {
       $('btnRunAutoEdit').disabled = false;
@@ -758,7 +822,6 @@
         cueStart = (Number(sc.start) || 0) + (Number(hitCue.startMs || 0) / 1000);
         cueDur = Math.max(0.2, (Number(hitCue.endMs || 0) - Number(hitCue.startMs || 0)) / 1000);
       } else if (sc.subtitles.length > 1) {
-        // Gap between timed cues: stay clean instead of freezing stale sentence
         return;
       }
     }
@@ -766,13 +829,57 @@
 
     const isPort = cw < ch;
     const isBig = ['hook_title', 'chapter_title', 'price_highlight'].includes(activeRole);
+    const fontSize = Math.round(isPort ? (isBig ? cw * 0.068 : cw * 0.052) : (isBig ? ch * 0.082 : ch * 0.062));
+
+    // v3.4 Karaoke Word-by-Word Highlight (CapCut / Hormozi style!)
+    if (state.captionMode === 'karaoke_word' && !isBig) {
+      const allWords = activeTxt.split(/\s+/).filter(Boolean);
+      if (allWords.length) {
+        const prog = Math.max(0, Math.min(0.999, (currentT - cueStart) / Math.max(0.15, cueDur)));
+        const activeIdx = Math.min(allWords.length - 1, Math.floor(prog * allWords.length));
+        const pageSize = 4;
+        const pageStart = Math.floor(activeIdx / pageSize) * pageSize;
+        const pageWords = allWords.slice(pageStart, pageStart + pageSize);
+        const relActive = activeIdx - pageStart;
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const spaceW = ctx.measureText(' ').width;
+        const widths = pageWords.map((w) => ctx.measureText(w.toUpperCase()).width);
+        const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, pageWords.length - 1);
+        const cy = isPort ? ch * 0.67 : ch * 0.84;
+        const padX = fontSize * 0.55, padY = fontSize * 0.34;
+        const rx = (cw - totalW) / 2 - padX, ry = cy - fontSize * 0.65 - padY;
+        const rw = totalW + padX * 2, rh = fontSize * 1.3 + padY * 2;
+        ctx.fillStyle = 'rgba(9, 11, 16, 0.80)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fontSize * 0.32);
+        else ctx.rect(rx, ry, rw, rh);
+        ctx.fill();
+
+        let xCur = (cw - totalW) / 2;
+        ctx.lineWidth = Math.max(3, fontSize * 0.12);
+        ctx.strokeStyle = '#000000';
+        pageWords.forEach((wd, wi) => {
+          const upper = wd.toUpperCase();
+          ctx.fillStyle = wi === relActive ? '#fde047' : '#ffffff';
+          ctx.strokeText(upper, xCur, cy);
+          ctx.fillText(upper, xCur, cy);
+          xCur += widths[wi] + spaceW;
+        });
+        ctx.restore();
+        return;
+      }
+    }
+
     let txt = activeTxt;
     if (state.captionMode === '2word_upper' && !isBig && EditorLo.DirectorEngine) {
       const chunks = EditorLo.DirectorEngine.chunkCaption2Words(txt, cueStart, cueDur);
       const hit = chunks.find((ck) => currentT >= ck.start && currentT < ck.end) || chunks[0];
       if (hit) txt = hit.text;
     }
-    const fontSize = Math.round(isPort ? (isBig ? cw * 0.068 : cw * 0.052) : (isBig ? ch * 0.082 : ch * 0.062));
     ctx.save();
     ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
@@ -919,16 +1026,97 @@
     renderSceneList(); syncVideoSourceAndDraw(true);
   }
 
+  function openSceneEditor(sc) {
+    if (!sc) return;
+    state.selectedSceneId = sc.id;
+    state.editingSceneId = sc.id;
+    state.playhead = sc.start;
+    syncVideoSourceAndDraw(true);
+    renderSceneList();
+    const idx = state.scenes.indexOf(sc) + 1;
+    $('lblEditSceneTitle').textContent = `Chỉnh sửa Cảnh #${idx}${sc.locked ? ' 🔒' : ''}`;
+    $('inpScSub').value = sc.subtitle || '';
+    $('inpScDur').value = Number(sc.duration || 2).toFixed(1);
+    $('inpScSrc').value = Number(sc.sourceStart || 0).toFixed(1);
+    const zPct = Math.round(Math.max(100, Math.min(115, (Number(sc.zoom) || 1.0) * 100)));
+    $('rngScZoom').value = zPct;
+    $('valScZoom').textContent = (zPct / 100).toFixed(2) + 'x';
+    $('selScSfx').value = sc.sfx || 'none';
+    $('selScTrans').value = sc.transition || 'none';
+    $('chkScMute').checked = Boolean(state.muteOriginalAudio || sc.mute);
+    if ($('chkScLock')) $('chkScLock').checked = Boolean(sc.locked);
+    openSheet('sheetScene');
+  }
+
+  function toggleSceneLock(sid) {
+    const sc = state.scenes.find((x) => x.id === sid);
+    if (!sc) return;
+    sc.locked = !sc.locked;
+    renderSceneList();
+    toast(sc.locked ? '🔒 Đã khóa cảnh (AI Agent sẽ giữ nguyên cảnh này)!' : '🔓 Đã mở khóa cảnh.');
+  }
+
   function renderSceneList() {
     const box = $('sceneList');
+    const strip = $('sceneFilmstrip');
+    const receipt = $('aiReceiptBar');
     const total = getTotalDuration();
     $('lblSceneStats').textContent = `(${state.scenes.length} cảnh · ${total.toFixed(1)}s)`;
     refreshExportFeatureTags();
+
+    if (receipt) {
+      if (state._lastReceiptText && state.scenes.length) {
+        $('aiReceiptText').textContent = state._lastReceiptText;
+        receipt.classList.add('show');
+      } else {
+        receipt.classList.remove('show');
+      }
+    }
+
+    const isFilm = state.sceneViewMode !== 'list';
+    if (strip) strip.style.display = isFilm ? 'flex' : 'none';
+    if (box) box.style.display = isFilm ? 'none' : 'flex';
+
     if (!state.scenes.length) {
-      box.innerHTML = '<div class="sub-text">Chưa có cảnh nào — sang tab Dựng để bắt đầu.</div>';
+      if (strip) strip.innerHTML = '<div class="sub-text">Chưa có cảnh nào — sang tab Dựng để bắt đầu.</div>';
+      if (box) box.innerHTML = '<div class="sub-text">Chưa có cảnh nào — sang tab Dựng để bắt đầu.</div>';
       return;
     }
+
     const mMap = new Map(state.media.map((m) => [m.id, m]));
+
+    if (strip) {
+      strip.innerHTML = state.scenes.map((sc, i) => {
+        const m = mMap.get(sc.mediaId);
+        const isB = sc.track === 'b_roll';
+        const dur = Math.max(0.4, Number(sc.duration) || 1.5);
+        const pxW = Math.round(Math.max(82, Math.min(168, dur * 34)));
+        const thumb = (m && m.thumbUrl) || './icons/icon-192.png';
+        return `
+          <div class="film-tile ${isB ? 'track-b' : 'track-a'} ${sc.id === state.selectedSceneId ? 'active' : ''}" data-sid="${sc.id}" style="width:${pxW}px;">
+            <img src="${thumb}" alt="" />
+            <div class="film-tile-grad"></div>
+            <div class="film-tile-top">
+              <span class="film-badge ${isB ? 'broll' : ''}">#${i + 1} ${isB ? 'B' : 'A'}</span>
+              <button type="button" class="film-lock-btn ${sc.locked ? 'locked' : ''}" data-lock-sid="${sc.id}" title="Khóa/Mở khóa cảnh">${sc.locked ? '🔒' : '🔓'}</button>
+            </div>
+            <div class="film-tile-bot">
+              <div class="film-sub">${escapeHtml(sc.subtitle || (m ? m.name : 'Cảnh ' + (i + 1)))}</div>
+              <div class="film-dur">${dur.toFixed(1)}s${(state.muteOriginalAudio || sc.mute) ? ' · 🔇' : ''}</div>
+            </div>
+          </div>`;
+      }).join('');
+
+      strip.querySelectorAll('button[data-lock-sid]').forEach((b) => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSceneLock(b.dataset.lockSid);
+      }));
+      strip.querySelectorAll('.film-tile').forEach((tile) => tile.addEventListener('click', () => {
+        const sc = state.scenes.find((x) => x.id === tile.dataset.sid);
+        if (sc) openSceneEditor(sc);
+      }));
+    }
+
     box.innerHTML = state.scenes.map((sc, i) => {
       const m = mMap.get(sc.mediaId);
       const isB = sc.track === 'b_roll';
@@ -937,39 +1125,24 @@
         <div class="scene-row ${sc.id === state.selectedSceneId ? 'active' : ''}" data-sid="${sc.id}">
           <span class="scene-badge ${isB ? 'broll' : ''}">#${i + 1} ${isB ? 'B' : 'A'}</span>
           <div class="scene-main">
-            <div class="scene-sub">${escapeHtml(sc.subtitle || (m ? m.name : 'Cảnh ' + (i + 1)))}</div>
+            <div class="scene-sub">${sc.locked ? '🔒 ' : ''}${escapeHtml(sc.subtitle || (m ? m.name : 'Cảnh ' + (i + 1)))}</div>
             <div class="scene-meta">${escapeHtml(m ? m.name : '')} · ${fmtTime(sc.start)} (${Number(sc.duration).toFixed(1)}s)${zoomTag}${(state.muteOriginalAudio || sc.mute) ? ' · 🔇' : ''}${sc.sfx && sc.sfx !== 'none' ? ' · ' + escapeHtml(sc.sfx) : ''}</div>
           </div>
           <div class="scene-acts">
+            <button class="mini-act ${sc.locked ? 'locked' : ''}" data-lock-sid="${sc.id}" title="Khóa cảnh">${sc.locked ? '🔒' : '🔓'}</button>
             <button class="mini-act" data-mv-up="${i}" title="Đưa lên">↑</button>
             <button class="mini-act" data-mv-dn="${i}" title="Đưa xuống">↓</button>
           </div>
         </div>`;
     }).join('');
 
+    box.querySelectorAll('button[data-lock-sid]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); toggleSceneLock(b.dataset.lockSid); }));
     box.querySelectorAll('button[data-mv-up]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); moveScene(parseInt(b.dataset.mvUp, 10), -1); }));
     box.querySelectorAll('button[data-mv-dn]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); moveScene(parseInt(b.dataset.mvDn, 10), 1); }));
 
     box.querySelectorAll('.scene-row').forEach((row) => row.addEventListener('click', () => {
       const sc = state.scenes.find((x) => x.id === row.dataset.sid);
-      if (!sc) return;
-      state.selectedSceneId = sc.id;
-      state.editingSceneId = sc.id;
-      state.playhead = sc.start;
-      syncVideoSourceAndDraw(true);
-      renderSceneList();
-      const idx = state.scenes.indexOf(sc) + 1;
-      $('lblEditSceneTitle').textContent = `Chỉnh sửa Cảnh #${idx}`;
-      $('inpScSub').value = sc.subtitle || '';
-      $('inpScDur').value = Number(sc.duration || 2).toFixed(1);
-      $('inpScSrc').value = Number(sc.sourceStart || 0).toFixed(1);
-      const zPct = Math.round(Math.max(100, Math.min(115, (Number(sc.zoom) || 1.0) * 100)));
-      $('rngScZoom').value = zPct;
-      $('valScZoom').textContent = (zPct / 100).toFixed(2) + 'x';
-      $('selScSfx').value = sc.sfx || 'none';
-      $('selScTrans').value = sc.transition || 'none';
-      $('chkScMute').checked = Boolean(state.muteOriginalAudio || sc.mute);
-      openSheet('sheetScene');
+      if (sc) openSceneEditor(sc);
     }));
   }
 
@@ -1642,10 +1815,20 @@
       sc.transition = $('selScTrans').value;
       sc.mute = $('chkScMute').checked;
       sc.volume = sc.mute ? 0 : 1;
+      if ($('chkScLock')) sc.locked = $('chkScLock').checked;
       state.scenes = EditorLo.AIAgent.repackTimeline(state.scenes);
       renderSceneList(); syncVideoSourceAndDraw(true); closeAllSheets();
-      toast('Đã cập nhật cảnh!');
+      toast(sc.locked ? 'Đã cập nhật & khóa cảnh 🔒!' : 'Đã cập nhật cảnh!');
     });
+    if ($('btnStickyAutoEdit')) $('btnStickyAutoEdit').addEventListener('click', runAutoEdit);
+    if ($('btnSmartTipAction')) $('btnSmartTipAction').addEventListener('click', () => { if (typeof _smartTipAction === 'function') _smartTipAction(); });
+    if ($('sceneViewToggle')) {
+      $('sceneViewToggle').querySelectorAll('button[data-sview]').forEach((b) => b.addEventListener('click', () => {
+        state.sceneViewMode = b.dataset.sview === 'list' ? 'list' : 'filmstrip';
+        $('sceneViewToggle').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+        renderSceneList();
+      }));
+    }
     $('btnDuplicateScene').addEventListener('click', () => {
       const idx = state.scenes.findIndex((x) => x.id === state.editingSceneId);
       if (idx === -1) return;

@@ -60,44 +60,62 @@
       const ch0 = audioBuf.getChannelData(0);
       const sr = audioBuf.sampleRate;
       const totalSec = audioBuf.duration || dur;
-      const minSilenceSec = options.minSilenceSec != null ? Number(options.minSilenceSec) : 0.45;
-      const padSec = options.paddingSec != null ? Number(options.paddingSec) : 0.13;
-      const minKeepSec = 0.30;
+      // Auto-Editor style breath margins: natural pre/post padding prevents clipping Vietnamese word endings!
+      const minSilenceSec = options.minSilenceSec != null ? Number(options.minSilenceSec) : 0.42;
+      const preMarginSec = options.paddingSec != null ? Number(options.paddingSec) : 0.16;
+      const postMarginSec = options.paddingSec != null ? Number(options.paddingSec) : 0.18;
+      const minKeepSec = 0.42;
       const winSec = 0.025;
       const winSize = Math.max(1, Math.floor(sr * winSec));
       const numWin = Math.ceil(ch0.length / winSize);
       const isSilent = new Uint8Array(numWin);
       const rawPeaks = new Float32Array(numWin);
       const winDbs = new Float32Array(numWin);
+      const winZcr = new Float32Array(numWin);
+      // 1-pole highpass (~240Hz) removes AC/traffic/wind rumble before measuring speech energy!
+      const hpAlpha = sr / (sr + 2 * Math.PI * 240);
+      let hpPrevIn = 0, hpPrevOut = 0;
       for (let w = 0; w < numWin; w++) {
         const s = w * winSize, e = Math.min(ch0.length, s + winSize);
-        let sumSq = 0, maxAbs = 0;
+        let sumSq = 0, maxAbs = 0, zc = 0, prevSign = 0;
         for (let i = s; i < e; i++) {
-          const v = ch0[i]; sumSq += v * v;
-          const a = Math.abs(v); if (a > maxAbs) maxAbs = a;
+          const rawV = ch0[i];
+          const v = hpAlpha * (hpPrevOut + rawV - hpPrevIn);
+          hpPrevIn = rawV;
+          hpPrevOut = v;
+          sumSq += v * v;
+          const a = Math.abs(rawV); if (a > maxAbs) maxAbs = a;
+          const sign = v >= 0 ? 1 : -1;
+          if (i > s && sign !== prevSign) zc++;
+          prevSign = sign;
         }
-        const rms = Math.sqrt(sumSq / Math.max(1, e - s));
-        const db = rms > 1e-7 ? 20 * Math.log10(rms) : -120;
-        winDbs[w] = db;
+        const nSamp = Math.max(1, e - s);
+        const rms = Math.sqrt(sumSq / nSamp);
+        winDbs[w] = rms > 1e-7 ? 20 * Math.log10(rms) : -120;
         rawPeaks[w] = maxAbs;
+        winZcr[w] = (zc / nSamp) * sr; // crossings/sec
       }
-      // Adaptive Noise-Floor VAD: adapts to room AC / street hum instead of hardcoded -34dB!
+      // Adaptive Noise-Floor + Speech-Band ZCR VAD
       const validDbs = [];
       for (let w = 0; w < numWin; w++) { if (winDbs[w] > -100) validDbs.push(winDbs[w]); }
       validDbs.sort((a, b) => a - b);
       const noiseFloor = validDbs.length ? validDbs[Math.floor(validDbs.length * 0.18)] : -45;
       const speechPeak = validDbs.length ? validDbs[Math.floor(validDbs.length * 0.88)] : -18;
       const dynamicRange = Math.max(0, speechPeak - noiseFloor);
-      const adaptiveThresh = Math.max(-42, Math.min(-17, noiseFloor + Math.max(5.0, dynamicRange * 0.34)));
+      const adaptiveThresh = Math.max(-42, Math.min(-17, noiseFloor + Math.max(5.2, dynamicRange * 0.34)));
       const threshDb = options.thresholdDb != null ? Number(options.thresholdDb) : adaptiveThresh;
       let activeCount = 0;
+      let speechLikeCount = 0;
       for (let w = 0; w < numWin; w++) {
-        const sil = winDbs[w] < threshDb ? 1 : 0;
+        const loud = winDbs[w] >= threshDb;
+        // Human voice sits roughly within 120..5200 zero-crossings/sec (rejects pure sub-bass hum & pure hiss)
+        const voiceBand = winZcr[w] >= 120 && winZcr[w] <= 5400;
+        const sil = (loud && (voiceBand || winDbs[w] > threshDb + 6)) ? 0 : 1;
         isSilent[w] = sil;
-        if (!sil) activeCount++;
+        if (!sil) { activeCount++; if (voiceBand) speechLikeCount++; }
       }
       const speechRatio = activeCount / Math.max(1, numWin);
-      const hasSpeech = totalSec >= 2.2 && speechPeak > -28 && dynamicRange >= 8.5 && speechRatio >= 0.14 && speechRatio <= 0.86;
+      const hasSpeech = totalSec >= 2.0 && speechPeak > -28 && dynamicRange >= 8.0 && speechRatio >= 0.12 && speechRatio <= 0.88 && (speechLikeCount / Math.max(1, activeCount)) >= 0.35;
       const targetBins = 160, peaks = [], binSize = Math.max(1, Math.floor(numWin / targetBins));
       for (let b = 0; b < targetBins; b++) {
         const start = b * binSize, end = Math.min(numWin, start + binSize);
@@ -113,8 +131,8 @@
         else if (!silent && st !== -1) {
           const t0 = st * winSec, t1 = Math.min(totalSec, w * winSec);
           if (t1 - t0 >= minSilenceSec) {
-            const a = Math.min(t1, t0 + padSec), b = Math.max(a, t1 - padSec);
-            if (b - a >= 0.14) silenceRanges.push({ start: Number(a.toFixed(3)), end: Number(b.toFixed(3)) });
+            const a = Math.min(t1, t0 + postMarginSec), b = Math.max(a, t1 - preMarginSec);
+            if (b - a >= 0.16) silenceRanges.push({ start: Number(a.toFixed(3)), end: Number(b.toFixed(3)) });
           }
           st = -1;
         }

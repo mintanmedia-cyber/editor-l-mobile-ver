@@ -115,6 +115,17 @@
     const burnSubtitles = options.burnSubtitles !== false;
     const abortRef = options.abortRef || { canceled: false };
 
+    // Fast path v3.4: WebCodecs + Mp4Muxer (deterministic 30fps MP4, zero MediaRecorder stutter on iOS/Chrome/Safari!)
+    if (EditorLo.WebCodecsExporter && typeof EditorLo.WebCodecsExporter.renderVideoWebCodecs === 'function' && options.forceMediaRecorder !== true) {
+      try {
+        const wcRes = await EditorLo.WebCodecsExporter.renderVideoWebCodecs(state, drawFrameFn, options);
+        if (wcRes && wcRes.blob && wcRes.blob.size > 4096) return wcRes;
+      } catch (wcErr) {
+        if (abortRef.canceled) throw wcErr;
+        // Graceful fallback to proven MediaRecorder pipeline below
+      }
+    }
+
     const mime = pickSupportedMimeType();
     if (mime === null) {
       throw new Error('Trình duyệt trên máy này chưa hỗ trợ ghi video trực tiếp. Hãy dùng nút Xuất phụ đề .SRT hoặc Xuất gói .ZIP.');

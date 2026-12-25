@@ -98,6 +98,7 @@
     const kept = [];
 
     for (const sc of scenes) {
+      if (sc.locked) { kept.push({ ...sc }); continue; }
       const m = mediaMap.get(sc.mediaId);
       if (m && m.excluded) { removedExcluded++; continue; }
       const dur = Number(sc.duration || 0);

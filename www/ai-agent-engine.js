@@ -27,6 +27,7 @@
         const am = sc.audioMediaId ? mMap.get(sc.audioMediaId) : null;
         return {
           index: i + 1,
+          locked: Boolean(sc.locked),
           media_name: m ? m.name : '',
           source_start: Number(sc.sourceStart || 0),
           duration: Number(sc.duration || 2),
@@ -55,10 +56,17 @@
     }).join('\n');
 
     const currentTl = serializeTimelineForAgent(state);
+    const lockedByIndex = new Map();
+    (state.scenes || []).forEach((sc, idx) => {
+      if (sc && sc.locked) lockedByIndex.set(idx, { ...sc });
+    });
+    const lockedHint = lockedByIndex.size
+      ? `- CẢNH ĐÃ KHÓA (locked: true): Các cảnh #${Array.from(lockedByIndex.keys()).map((i) => i + 1).join(', #')} đã được người dùng chỉnh tay và khóa 🔒 — TUYỆT ĐỐI GIỮ NGUYÊN vị trí, thời lượng, media và phụ đề của chúng!\n`
+      : '';
     const sourceLogBlock = (state._lastSourceLog && EditorLo.DirectorEngine && typeof EditorLo.DirectorEngine.formatSourceLogForPrompt === 'function')
       ? EditorLo.DirectorEngine.formatSourceLogForPrompt(state._lastSourceLog)
       : '';
-    const prompt = `BẠN LÀ AI AGENT BIÊN TẬP VIDEO CHỦ ĐỘNG (Editor Lỏ v3.3 Mobile - CÓ MẮT XEM HÌNH & TAI ĐỌC THOẠI).
+    const prompt = `BẠN LÀ AI AGENT BIÊN TẬP VIDEO CHỦ ĐỘNG (Editor Lỏ v3.4 Mobile - CÓ MẮT XEM HÌNH & TAI ĐỌC THOẠI).
 Người dùng vừa ra lệnh chỉnh sửa trực tiếp timeline hiện tại:
 "${userInstruction}"
 
@@ -70,7 +78,7 @@ ${JSON.stringify(currentTl, null, 2)}
 
 NHIỆM VỤ:
 - Quan sát ảnh Contact Sheet đính kèm + Bản Bóc Thoại & Nhật ký cảnh quay để thực hiện CHÍNH XÁC yêu cầu chỉnh sửa của người dùng (cắt ngắn/rút gọn, xóa cảnh, đổi thứ tự, chèn B-Roll khớp đúng hình ảnh, cắt câu nói vấp, viết lại phụ đề tiếng Việt bắt mắt hơn, đổi nhịp nhanh/chậm, đổi SFX hoặc khung hình).
-- Nếu phủ B-Roll lên lời thoại A-Roll, GIỮ NGUYÊN "audio_media_name" và "audio_source_start" để không làm đứt tiếng người nói!
+${lockedHint}- Nếu phủ B-Roll lên lời thoại A-Roll, GIỮ NGUYÊN "audio_media_name" và "audio_source_start" để không làm đứt tiếng người nói!
 - Giữ đúng tên file trong KHO MEDIA HỢP LỆ, không để source_start + duration vượt quá thời lượng file gốc, không tạo cảnh lỗi <0.45s.
 - Trả về DUY NHẤT 1 KHỐI JSON hợp lệ gồm:
 {
@@ -141,6 +149,15 @@ NHIỆM VỤ:
       if (fb !== -1 && lb > fb) clean = clean.slice(fb, lb + 1);
       const parsedObj = JSON.parse(clean);
       const planRes = EditorLo.DirectorEngine.parseDirectorPlanJson(clean, state.media);
+      // Deterministically protect user-locked scenes so AI NEVER overwrites manual edits!
+      if (lockedByIndex.size && Array.isArray(planRes.scenes)) {
+        const merged = planRes.scenes.slice();
+        lockedByIndex.forEach((origSc, idx) => {
+          if (idx < merged.length) merged[idx] = { ...origSc, locked: true };
+          else merged.push({ ...origSc, locked: true });
+        });
+        planRes.scenes = repackTimeline(merged);
+      }
       return {
         ok: true,
         via: 'gemini',
@@ -152,7 +169,7 @@ NHIỆM VỤ:
     throw lastErr || new Error('AI Agent không nhận được phản hồi hợp lệ.');
   }
 
-  // Smart Offline Local Agent Editor (actually edits scenes when user has no Gemini API Key!)
+  // Smart Offline Local Agent Editor (respects 🔒 locked scenes!)
   function runLocalAgentEdit(state, userInstruction) {
     const low = String(userInstruction || '').toLowerCase().trim();
     let scenes = cloneScenes(state.scenes || []);
@@ -169,10 +186,14 @@ NHIỆM VỤ:
       else if (arg === 'đầu' || arg === 'dau') idx = 0;
       else idx = Math.max(0, Math.min(scenes.length - 1, parseInt(arg, 10) - 1));
       if (idx >= 0 && idx < scenes.length) {
-        scenes.splice(idx, 1);
-        scenes = repackTimeline(scenes);
-        mutatedTimeline = true;
-        actions.push(`Đã xóa cảnh #${idx + 1} (còn ${scenes.length} cảnh)`);
+        if (scenes[idx].locked) {
+          actions.push(`Cảnh #${idx + 1} đang khóa 🔒 (hãy mở khóa trước khi xóa)`);
+        } else {
+          scenes.splice(idx, 1);
+          scenes = repackTimeline(scenes);
+          mutatedTimeline = true;
+          actions.push(`Đã xóa cảnh #${idx + 1} (còn ${scenes.length} cảnh)`);
+        }
       }
     }
 
@@ -181,10 +202,14 @@ NHIỆM VỤ:
     if (mSwap && scenes.length >= 2) {
       const a = parseInt(mSwap[1], 10) - 1, b = parseInt(mSwap[2], 10) - 1;
       if (a >= 0 && b >= 0 && a < scenes.length && b < scenes.length && a !== b) {
-        const tmp = scenes[a]; scenes[a] = scenes[b]; scenes[b] = tmp;
-        scenes = repackTimeline(scenes);
-        mutatedTimeline = true;
-        actions.push(`Đã đổi vị trí cảnh #${a + 1} ↔ cảnh #${b + 1}`);
+        if (scenes[a].locked || scenes[b].locked) {
+          actions.push('Không đổi vị trí cảnh đang khóa 🔒');
+        } else {
+          const tmp = scenes[a]; scenes[a] = scenes[b]; scenes[b] = tmp;
+          scenes = repackTimeline(scenes);
+          mutatedTimeline = true;
+          actions.push(`Đã đổi vị trí cảnh #${a + 1} ↔ cảnh #${b + 1}`);
+        }
       }
     }
 
@@ -198,6 +223,7 @@ NHIỆM VỤ:
         const trimmed = [];
         let acc = 0;
         for (const sc of scenes) {
+          if (sc.locked) { trimmed.push({ ...sc }); acc += Number(sc.duration) || 1.5; continue; }
           const nd = Number(Math.max(0.9, (Number(sc.duration) || 2) * ratio).toFixed(2));
           if (acc + nd > targetSec + 0.6 && trimmed.length >= 2) break;
           trimmed.push({ ...sc, duration: nd });
@@ -209,23 +235,23 @@ NHIỆM VỤ:
       }
     }
 
-    // 4. Faster / Slower pacing
+    // 4. Faster / Slower pacing (skips locked scenes!)
     if (/(nhịp nhanh|nhip nhanh|cắt nhanh|cat nhanh|gấp hơn|nhanh hơn)/.test(low) && scenes.length > 0) {
-      scenes = repackTimeline(scenes.map((sc) => ({ ...sc, duration: Number(Math.max(0.85, Math.min(2.0, (Number(sc.duration) || 2) * 0.72)).toFixed(2)) })));
+      scenes = repackTimeline(scenes.map((sc) => sc.locked ? sc : ({ ...sc, duration: Number(Math.max(0.85, Math.min(2.0, (Number(sc.duration) || 2) * 0.72)).toFixed(2)) })));
       mutatedTimeline = true;
-      actions.push('Đã đẩy nhịp cắt nhanh & gọn hơn (tối đa 2.0s/cảnh)');
+      actions.push('Đã đẩy nhịp cắt nhanh & gọn hơn (giữ nguyên cảnh khóa 🔒)');
     } else if (/(nhịp chậm|nhip cham|chậm hơn|cham hon|thư giãn|chill)/.test(low) && scenes.length > 0) {
-      scenes = repackTimeline(scenes.map((sc) => ({ ...sc, duration: Number(Math.min(5.0, (Number(sc.duration) || 2) * 1.25).toFixed(2)) })));
+      scenes = repackTimeline(scenes.map((sc) => sc.locked ? sc : ({ ...sc, duration: Number(Math.min(5.0, (Number(sc.duration) || 2) * 1.25).toFixed(2)) })));
       mutatedTimeline = true;
-      actions.push('Đã giãn nhịp cắt êm & chậm hơn (+25% thời lượng cảnh)');
+      actions.push('Đã giãn nhịp cắt êm & chậm hơn (+25%, giữ nguyên cảnh khóa 🔒)');
     }
 
     // 5. Clear all subtitles / Tidy up
     if (/(xóa phụ đề|xoa phu de|bỏ chữ|bo chu|tắt chữ|tat chu)/.test(low) && scenes.length > 0) {
-      scenes = scenes.map((sc) => ({ ...sc, subtitle: '' }));
+      scenes = scenes.map((sc) => sc.locked ? sc : ({ ...sc, subtitle: '', subtitles: [] }));
       patch.captionMode = 'none';
       mutatedTimeline = true;
-      actions.push('Đã xóa toàn bộ chữ/phụ đề trên timeline');
+      actions.push('Đã xóa phụ đề các cảnh chưa khóa');
     }
     if (/(dọn gọn|don gon|tidy|bỏ trùng|lọc trùng|xóa mờ)/.test(low) && scenes.length > 0 && EditorLo.SmartWorkflow) {
       const td = EditorLo.SmartWorkflow.tidyMobileScenes({ ...state, scenes });
