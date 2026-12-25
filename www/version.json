@@ -1,6 +1,6 @@
 {
-  "version": "3.4.0",
+  "version": "3.4.1",
   "released": "2026-12-25",
-  "build": "20261225-v3.4.0",
-  "notes": "Editor Lo Mobile v3.4: (1) Giao dien moi than thien & thong minh (thanh Filmstrip ngang kieu CapCut, nut Dung ngay noi 1 ngon cai, Goi y thong minh theo clip & The tom tat AI vua dung, giu nguyen 100% bang mau goc); (2) Khoa canh (Lock Scene) chong AI sua de; (3) Phu de Karaoke sang tung tu + VAD dem tho kieu auto-editor; (4) WebCodecs + Mp4Muxer xuat MP4 nhanh gap 3-5 lan tren Web/iOS."
+  "build": "20261225-v3.4.1",
+  "notes": "Editor Lo Mobile v3.4.1: Nang cap giao dien Apple Pro / Linear Studio (den Graphite sach sau, vien sieu manh, kinh mo frosted glass, nut chinh trang tinh khiet, bo het o mau loang roi mat, dong bo ca che do Sang & Toi)."
 }

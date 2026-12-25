@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.4.0';
+  const PWA_APP_VERSION = '3.4.1';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -144,7 +144,7 @@
     state.theme = t === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', state.theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', state.theme === 'light' ? '#f4f6f9' : '#0b0c10');
+    if (meta) meta.setAttribute('content', state.theme === 'light' ? '#f5f5f7' : '#09090b');
     if (EditorLo.NativeBridge) EditorLo.NativeBridge.syncStatusBarTheme(state.theme);
   }
 
@@ -488,6 +488,7 @@
     if (sticky) {
       const showSticky = state.activeView === 'create' && valid.length > 0;
       sticky.classList.toggle('show', showSticky);
+      if ($('btnRunAutoEdit')) $('btnRunAutoEdit').style.display = showSticky ? 'none' : '';
       if (showSticky) {
         const hasAi = state.geminiApiKey.trim().length > 10;
         const hasNat = Boolean(EditorLo.NativeBridge && EditorLo.NativeBridge.hasNativeMedia3());
