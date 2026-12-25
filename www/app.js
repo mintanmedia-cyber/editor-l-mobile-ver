@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.4.1';
+  const PWA_APP_VERSION = '3.5.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -152,6 +152,7 @@
     state.activeView = viewName || 'create';
     document.querySelectorAll('.view-pane').forEach((p) => p.classList.toggle('active', p.id === 'view-' + state.activeView));
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === state.activeView));
+    if ($('mainBody')) $('mainBody').classList.toggle('editor-mode', state.activeView === 'edit');
     if (state.activeView === 'edit') {
       syncCanvasAspect();
       refreshExportFeatureTags();
@@ -204,7 +205,12 @@
     const hasKey = state.geminiApiKey.trim().length > 10;
     $('lblAiBadge').textContent = hasKey ? `AI: ${state.geminiModel}` : 'Offline Thông minh';
     $('lblChatModelTag').textContent = hasKey ? state.geminiModel : 'Agent cục bộ';
-    $('btnToggleSafeZone').textContent = state.safeZone916 ? 'Khung 9:16: Bật' : 'Khung 9:16: Tắt';
+    const szBtn = $('btnToggleSafeZone');
+    if (szBtn) {
+      const szLbl = szBtn.querySelector('span');
+      if (szLbl) szLbl.textContent = state.safeZone916 ? '9:16 Bật' : '9:16 Tắt';
+      else szBtn.textContent = state.safeZone916 ? '9:16 Bật' : '9:16 Tắt';
+    }
     syncBgmLabels();
     refreshExportFeatureTags();
     populateModelSelect();
@@ -1002,7 +1008,7 @@
   function startPlayback() {
     if (!state.media.length) return toast('Chọn video ở tab Dựng trước.');
     state.isPlaying = true; state.lastTs = 0;
-    $('btnPlayPause').textContent = '⏸ Dừng';
+    $('btnPlayPause').textContent = '⏸';
     const vid = $('hiddenVideo'), curSc = getActiveSceneAt(state.playhead);
     vid.muted = Boolean(state.mutedPreview || state.muteOriginalAudio || (curSc && curSc.mute));
     if (vid.src) vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
@@ -1011,7 +1017,7 @@
 
   function stopPlayback() {
     state.isPlaying = false;
-    $('btnPlayPause').textContent = '▶ Phát';
+    $('btnPlayPause').textContent = '▶';
     if (state.rafId) cancelAnimationFrame(state.rafId);
     const vid = $('hiddenVideo'); if (vid && !vid.paused) vid.pause();
   }
@@ -1564,7 +1570,18 @@
       openSheet('sheetSettings');
       if (state.geminiApiKey.trim().length > 10) autoFetchLiveModels(state.geminiApiKey, true);
     });
-    $('btnTopExport').addEventListener('click', exportVideoOutput);
+    $('btnTopExport').addEventListener('click', () => {
+      if (!state.scenes.length) return toast('Hãy dựng xong video trước khi xuất!');
+      refreshExportFeatureTags();
+      openSheet('sheetExport');
+    });
+    if ($('btnOpenExportSheet')) {
+      $('btnOpenExportSheet').addEventListener('click', () => {
+        if (!state.scenes.length) return toast('Hãy dựng xong video trước khi xuất!');
+        refreshExportFeatureTags();
+        openSheet('sheetExport');
+      });
+    }
     $('btnPwaReload').addEventListener('click', applyPwaReload);
 
     // Tab 1: Create

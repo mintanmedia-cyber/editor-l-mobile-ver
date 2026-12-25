@@ -3,81 +3,82 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Editor Lỏ v3.4.1 Mobile</title>
+  <title>Editor Lỏ v3.5 Mobile</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="theme-color" content="#08080a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- SLIM TOP HEADER -->
+    <!-- MINIMAL STUDIO HEADER -->
     <header class="topbar">
       <div class="brand">
         <img src="./icons/icon-192.png" alt="EL" />
-        <span class="brand-title">Editor Lỏ</span>
-        <span class="ver-pill">v3.4.1</span>
-        <span class="hw-pill" id="engineBadge">Web HD</span>
+        <div class="brand-stack">
+          <span class="brand-title">Editor Lỏ</span>
+          <span class="brand-sub"><span class="ver-pill">v3.5</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
+        </div>
       </div>
       <div class="topbar-actions">
         <button class="btn btn-icon" id="btnOpenSettings" aria-label="Cài đặt" title="Cài đặt &amp; Gemini API">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
-        <button class="btn btn-sm btn-emerald" id="btnTopExport">Xuất MP4</button>
+        <button class="btn-export-pill" id="btnTopExport">Xuất</button>
       </div>
     </header>
 
     <!-- PWA Update Bar -->
     <div class="update-bar" id="pwaUpdateBar">
       <span id="pwaUpdateMsg">Có bản cập nhật mới!</span>
-      <button class="btn btn-sm btn-primary" id="btnPwaReload">Cập nhật (2s)</button>
+      <button class="btn btn-sm btn-primary" id="btnPwaReload">Cập nhật</button>
     </div>
 
-    <main class="main-body">
+    <main class="main-body" id="mainBody">
       <!-- =========================================================
-           TAB 1: DỰNG (Clips -> Style -> Music/Beat -> Build!)
+           TAB 1: DỰNG (CapCut / Edits Hero Creator Flow)
            ========================================================= -->
       <section class="view-pane active" id="view-create">
-        <!-- 1. Media Picker -->
-        <div class="card">
-          <div class="card-head">
-            <div class="card-title">1. Video &amp; Ảnh gốc <span class="sub-text" id="lblMediaCount">(0)</span></div>
+        <!-- Hero Media Stage -->
+        <div class="hero-drop" id="dropZone">
+          <div class="hero-drop-ic">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </div>
+          <div class="hero-drop-title">Dự án mới</div>
+          <div class="hero-drop-sub" id="lblPickerHint">Chọn nhiều video / ảnh để AI tự lọc cảnh đẹp &amp; cắt nhịp</div>
+        </div>
+
+        <!-- Loaded Media Filmstrip Tray -->
+        <div class="media-tray">
+          <div class="tray-head">
+            <span class="sec-label">Nguồn quay <span id="lblMediaCount">(0)</span></span>
             <div class="row">
-              <button class="btn btn-sm btn-primary" id="btnAddMedia">+ Chọn clip</button>
-              <button class="btn btn-sm btn-ghost" id="btnClearMedia" style="display:none;">Xóa</button>
+              <button class="btn btn-sm" id="btnAddMedia">+ Thêm</button>
+              <button class="btn btn-sm btn-ghost" id="btnClearMedia" style="display:none;">Xóa hết</button>
             </div>
           </div>
-
-          <div class="drop-zone" id="dropZone">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--primary);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <div style="font-weight:600;font-size:13px;">Chạm để chọn nhiều Video / Ảnh</div>
-            <div class="sub-text" id="lblPickerHint">Tự lọc trùng tên · Tự quét bỏ đoạn rung giật bằng phần cứng</div>
-          </div>
-
           <div class="media-strip" id="mediaStrip" style="display:none;"></div>
           <div class="smart-tip" id="smartContextTip">
             <span class="smart-tip-txt" id="smartContextText">Gợi ý thông minh</span>
-            <button class="btn btn-sm btn-primary" id="btnSmartTipAction" style="padding:4px 9px;font-size:11px;">Áp dụng</button>
+            <button class="btn btn-sm btn-primary" id="btnSmartTipAction" style="padding:4px 10px;font-size:11px;">Áp dụng</button>
           </div>
           <input type="file" id="fileInputWeb" accept="video/*,image/*,.srt,.txt,.cube" multiple hidden />
         </div>
 
-        <!-- 2. Aspect, Style & Original Audio -->
-        <div class="card">
-          <div class="card-head">
-            <div class="card-title">2. Khung hình &amp; Kiểu dựng</div>
+        <!-- Clean Aspect Bar + Single-Row Style Rail -->
+        <div style="display:flex;flex-direction:column;gap:9px;">
+          <div class="tray-head">
+            <span class="sec-label">Khung hình &amp; Phong cách</span>
             <span class="sub-text" id="lblAiBadge">Offline</span>
           </div>
-
-          <div class="pill-row" id="aspectPills">
+          <div class="aspect-seg" id="aspectPills">
             <button class="pill active" data-aspect="9:16">9:16 Dọc</button>
             <button class="pill" data-aspect="16:9">16:9 Ngang</button>
             <button class="pill" data-aspect="1:1">1:1 Vuông</button>
           </div>
-
-          <div class="pill-row" id="stylePills">
+          <div class="style-rail" id="stylePills">
             <button class="pill active" data-pack="auto">Tự động</button>
             <button class="pill" data-pack="review">Review</button>
             <button class="pill" data-pack="vlog">Vlog</button>
@@ -85,44 +86,57 @@
             <button class="pill" data-pack="recap">Recap</button>
             <button class="pill" data-pack="am_thuc">Ẩm thực</button>
           </div>
+        </div>
 
-          <div class="seg-switch" id="scriptSwitch">
-            <button class="seg-opt active" data-smode="no_script">Không cần Kịch bản</button>
-            <button class="seg-opt" data-smode="with_script">Có Kịch bản / Phụ đề</button>
+        <!-- Unified iOS Grouped Settings Surface (Toggle Switches, Zero Clutter!) -->
+        <div class="ios-group">
+          <div class="ios-row">
+            <div class="ios-row-l">
+              <div class="ios-row-title">Nhạc nền</div>
+              <div class="ios-row-sub" id="lblBgmNameCreate">Chưa chọn nhạc MP3 / WAV</div>
+            </div>
+            <div class="row">
+              <button class="btn btn-sm" id="btnPickBgmCreate">Chọn</button>
+              <button class="btn btn-sm btn-ghost" id="btnClearBgmCreate" style="display:none;">Gỡ</button>
+              <input type="file" id="fileInputBgm" accept="audio/*" hidden />
+            </div>
           </div>
 
-          <div id="scriptWrap" style="display:none;">
-            <textarea id="inputScript" placeholder="Dán kịch bản ngắn hoặc nội dung SRT vào đây..."></textarea>
-          </div>
-
-          <label class="check-row" style="padding-top:4px;border-top:1px solid var(--border);">
-            <input type="checkbox" id="chkMuteOriginal" />
-            <span>🔇 Tắt tiếng gốc tất cả clip (chống tạp âm / tiếng video nền)</span>
+          <label class="ios-row" style="cursor:pointer;">
+            <div class="ios-row-l">
+              <div class="ios-row-title">Cắt khớp nhịp trống</div>
+              <div class="ios-row-sub">Tự căn cảnh theo phách mạnh của nhạc</div>
+            </div>
+            <input type="checkbox" id="chkAutoBeatCut" checked />
           </label>
+
+          <label class="ios-row" style="cursor:pointer;">
+            <div class="ios-row-l">
+              <div class="ios-row-title">Tắt tiếng gốc clip</div>
+              <div class="ios-row-sub">Loại tạp âm nền khi dựng bằng nhạc</div>
+            </div>
+            <input type="checkbox" id="chkMuteOriginal" />
+          </label>
+
+          <div class="ios-row">
+            <div class="ios-row-l">
+              <div class="ios-row-title">Kịch bản</div>
+            </div>
+            <div class="seg-switch" id="scriptSwitch">
+              <button class="seg-opt active" data-smode="no_script">Tự động</button>
+              <button class="seg-opt" data-smode="with_script">Nhập lời</button>
+            </div>
+          </div>
+          <div class="ios-row-pad" id="scriptWrap" style="display:none;">
+            <textarea id="inputScript" placeholder="Dán kịch bản ngắn hoặc phụ đề SRT vào đây..."></textarea>
+          </div>
         </div>
 
-        <!-- 3. Music & Beat-Cut (integrated right into the build flow!) -->
-        <div class="card">
-          <div class="card-head">
-            <div class="card-title">3. Nhạc nền &amp; Nhịp cắt</div>
-            <span class="sub-text" id="lblBgmNameCreate">Chưa chọn nhạc</span>
-          </div>
-          <div class="row">
-            <button class="btn btn-sm" style="flex:1;" id="btnPickBgmCreate">🎵 Chọn nhạc MP3/WAV</button>
-            <button class="btn btn-sm btn-ghost" id="btnClearBgmCreate" style="display:none;">Gỡ nhạc</button>
-            <input type="file" id="fileInputBgm" accept="audio/*" hidden />
-          </div>
-          <div class="row" style="justify-content:space-between;flex-wrap:wrap;">
-            <label class="check-row"><input type="checkbox" id="chkAutoBeatCut" checked /> Cắt bám phách trống</label>
-            <label class="check-row"><input type="checkbox" id="chkEnableBgm" /> Nhạc nền dịu tự động</label>
-          </div>
-        </div>
-
-        <!-- Collapsible Advanced Settings -->
+        <!-- Quiet Collapsible Advanced Drawer -->
         <details class="adv-box">
           <summary>
-            <span>Tùy chỉnh nâng cao (Tên, Phụ đề, SFX, AI nghe thoại...)</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            <span>Tùy chọn nâng cao</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div class="adv-inner">
             <div>
@@ -133,175 +147,152 @@
               <div style="flex:1;">
                 <div class="sub-text" style="margin-bottom:4px;">Kiểu phụ đề</div>
                 <select id="selectCaptionMode">
-                  <option value="karaoke_word">Karaoke sáng từng từ (CapCut/Hormozi)</option>
-                  <option value="2word_upper" selected>2 từ IN HOA (TikTok/Reels)</option>
-                  <option value="sentence">Câu ngắn tiếng Việt</option>
-                  <option value="none">Không chèn chữ</option>
+                  <option value="karaoke_word">Karaoke từng từ</option>
+                  <option value="2word_upper" selected>2 từ IN HOA</option>
+                  <option value="sentence">Câu ngắn</option>
+                  <option value="none">Tắt chữ</option>
                 </select>
               </div>
               <div style="flex:1;">
                 <div class="sub-text" style="margin-bottom:4px;">Hiệu ứng SFX</div>
                 <select id="selectSfxMode">
-                  <option value="auto">Tự động canh đỉnh Peak</option>
+                  <option value="auto">Tự động Peak</option>
                   <option value="none">Tắt SFX</option>
                 </select>
               </div>
             </div>
-            <label class="check-row"><input type="checkbox" id="chkSendAudioToAi" checked /> Gửi âm thanh cho Gemini nghe thoại thật (cắt nói vấp &amp; viết phụ đề chuẩn)</label>
-            <label class="check-row"><input type="checkbox" id="chkAutoCutSilence" checked /> Tự cắt khoảng lặng (Adaptive VAD)</label>
-            <label class="check-row"><input type="checkbox" id="chkVoiceClean" checked /> Lọc ồn &amp; cân giọng -14 LUFS</label>
-            <label class="check-row"><input type="checkbox" id="chkJudge2Pass" /> Bật Soi chéo Judge (Vòng 2 — rà kỹ B-Roll &amp; biểu cảm)</label>
+            <label class="check-row"><input type="checkbox" id="chkEnableBgm" /><span>Nhạc nền dịu tự động (không cần file)</span></label>
+            <label class="check-row"><input type="checkbox" id="chkSendAudioToAi" checked /><span>AI nghe thoại thật (cắt nói vấp)</span></label>
+            <label class="check-row"><input type="checkbox" id="chkAutoCutSilence" checked /><span>Cắt khoảng lặng kèm đệm hơi</span></label>
+            <label class="check-row"><input type="checkbox" id="chkVoiceClean" checked /><span>Lọc ồn &amp; chuẩn âm -14 LUFS</span></label>
+            <label class="check-row"><input type="checkbox" id="chkJudge2Pass" /><span>Soi chéo Judge Vòng 2</span></label>
             <div>
-              <div class="sub-text" style="margin-bottom:4px;">Video mẫu học nhịp (tùy chọn)</div>
+              <div class="sub-text" style="margin-bottom:4px;">Học nhịp từ video mẫu (YouTube)</div>
               <div class="row">
                 <input class="inp" id="inputRefUrl" placeholder="Dán link YouTube tham khảo..." />
                 <button class="btn btn-sm" id="btnLearnRef">Học</button>
               </div>
             </div>
+            <button class="btn btn-sm" style="width:100%;" id="btnOpenExternalAi">Dùng AI ngoài (Contact Sheet · JSON)</button>
           </div>
         </details>
 
-        <!-- Progress + Primary Build Actions -->
+        <!-- Progress + Inline Build CTA (hidden automatically when Sticky Bar is shown) -->
         <div class="prog-wrap" id="buildProgWrap">
           <div class="sub-text" id="buildProgText" style="color:var(--ink);font-weight:600;">Đang xử lý...</div>
           <div class="prog-track"><div class="prog-fill" id="buildProgFill"></div></div>
         </div>
 
         <button class="btn btn-primary btn-block" id="btnRunAutoEdit">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          DỰNG VIDEO TỰ ĐỘNG
-        </button>
-        <button class="btn btn-sm" style="width:100%;" id="btnOpenExternalAi">
-          Dùng AI ngoài (Xuất Contact Sheet · Antigravity · Dán JSON)
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Dựng video tự động
         </button>
       </section>
 
       <!-- =========================================================
-           TAB 2: XEM & SỬA (Preview + Color + Audio/SFX + 1080p Export + AI Chat + Reorderable Scenes)
+           TAB 2: XEM & SỬA (CapCut Mobile / Edits 1-Screen Workspace!)
+           Preview -> Filmstrip Timeline -> Slim AI Bar -> Tool Dock
            ========================================================= -->
       <section class="view-pane" id="view-edit">
-        <!-- Large Preview -->
-        <div class="preview-stage">
+        <!-- 1. Cinema Video Preview -->
+        <div class="cinema-stage">
           <div class="preview-canvas-wrap">
             <canvas id="previewCanvas" width="540" height="960"></canvas>
             <video id="hiddenVideo" playsinline webkit-playsinline preload="auto" style="position:fixed;left:0;top:0;width:120px;height:68px;opacity:0.003;z-index:-1;pointer-events:none;"></video>
           </div>
           <div class="preview-ctrl">
-            <button class="btn btn-sm btn-primary" id="btnPlayPause">▶ Phát</button>
+            <button class="play-circle" id="btnPlayPause" title="Phát / Tạm dừng">▶</button>
             <input type="range" id="rngScrub" min="0" max="1000" value="0" />
-            <span class="sub-text" id="timeReadout" style="min-width:68px;text-align:right;font-variant-numeric:tabular-nums;">0:00</span>
-            <button class="btn btn-sm btn-ghost" id="btnMutePreview" title="Tắt/bật tiếng">🔊</button>
+            <span class="sub-text" id="timeReadout" style="min-width:64px;text-align:right;font-variant-numeric:tabular-nums;font-size:11px;">0:00</span>
+            <button class="btn btn-sm btn-ghost" id="btnMutePreview" style="padding:4px 6px;" title="Tắt/bật tiếng">🔊</button>
           </div>
         </div>
 
-        <!-- Integrated In-Flow Edit Toolbar (Color, Audio/BGM/SFX, Tidy, Undo, Safe-Zone) -->
-        <div class="row" style="overflow-x:auto;padding-bottom:2px;">
-          <button class="btn btn-sm" id="btnOpenColorSheet">🎨 Màu &amp; LUT</button>
-          <button class="btn btn-sm" id="btnOpenAudioSheet">🎵 Nhạc &amp; SFX</button>
-          <button class="btn btn-sm" id="btnTidyTimeline">✨ Dọn gọn</button>
-          <button class="btn btn-sm" id="btnUndoEdit" style="display:none;">↩ Hoàn tác</button>
-          <button class="btn btn-sm" id="btnToggleSafeZone">Khung 9:16</button>
-        </div>
-
-        <!-- 1080p Hardware Export Hero Card -->
-        <div class="card export-hero">
-          <div class="card-head">
-            <div>
-              <div class="card-title">Xuất Video Đầu Ra 1080p</div>
-              <div class="sub-text" id="lblExportEngineDesc">AndroidX Media3 GPU · Màu · Zoom nhịp · BGM Auto-Duck · SFX Peak</div>
+        <!-- 2. Immediate Horizontal CapCut Filmstrip Timeline (NO scrolling needed!) -->
+        <div class="timeline-deck">
+          <div class="deck-head">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-size:12.5px;font-weight:700;letter-spacing:-0.015em;">Timeline</span>
+              <span class="sub-text" id="lblSceneStats" style="font-size:11px;">(0 cảnh)</span>
             </div>
-            <select id="selectExportQuality" style="width:auto;padding:5px 8px;font-size:12px;">
-              <option value="1080p" selected>1080p Full HD</option>
-              <option value="720p">720p Nhanh</option>
-            </select>
-          </div>
-
-          <div class="feat-tags" id="exportFeatTags"></div>
-
-          <label class="check-row"><input type="checkbox" id="chkBurnSub" checked /> Đốt phụ đề chống chìm lên video xuất</label>
-
-          <div class="prog-wrap" id="exportProgWrap">
-            <div class="row" style="justify-content:space-between;">
-              <span class="sub-text" id="exportProgText" style="color:var(--ink);font-weight:600;">Đang xuất video...</span>
-              <button class="btn btn-sm btn-ghost" id="btnCancelExport" style="color:var(--danger);padding:2px 6px;">Hủy</button>
-            </div>
-            <div class="prog-track"><div class="prog-fill" id="exportProgFill"></div></div>
-          </div>
-
-          <button class="btn btn-emerald btn-block" id="btnExportMain">
-            Xuất Video 1080p → Mở CapCut
-          </button>
-
-          <!-- Post-Export & Repurpose Bar (right where it belongs!) -->
-          <div class="row" style="flex-wrap:wrap;gap:6px;">
-            <button class="btn btn-sm" style="flex:1;" id="btnOpenCapCut">Mở CapCut</button>
-            <button class="btn btn-sm" style="flex:1;" id="btnExportSrt">Xuất .SRT</button>
-            <button class="btn btn-sm" style="flex:1;" id="btnExportPcZip">CapCut PC</button>
-            <button class="btn btn-sm" style="flex:1;" id="btnOpenYoutubeSheet">Gói YouTube</button>
-            <button class="btn btn-sm" style="flex:1;" id="btnOpenHighlightSheet">Tách 9:16</button>
-          </div>
-        </div>
-
-        <!-- AI Agent Chat (Direct Timeline Edit + Mic) -->
-        <div class="card">
-          <div class="card-head">
-            <div class="card-title">AI Agent sửa trực tiếp Timeline</div>
-            <span class="sub-text" id="lblChatModelTag">Sẵn sàng</span>
-          </div>
-          <div class="chat-log" id="chatLog"></div>
-          <div class="chat-bar">
-            <button class="btn btn-icon" id="btnChatMic" title="Nói lệnh tiếng Việt">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-            </button>
-            <input class="inp" id="inputChat" placeholder="Vd: rút gọn 15s, xóa cảnh 2, viết phụ đề hay hơn..." />
-            <button class="btn btn-sm btn-primary" id="btnSendChat">Gửi</button>
-          </div>
-        </div>
-
-        <!-- AI Edit Receipt + Filmstrip / List Storyboard -->
-        <div class="ai-receipt" id="aiReceiptBar">
-          <span class="ai-receipt-dot"></span>
-          <span id="aiReceiptText">AI đã dựng xong</span>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <div class="card-title">Timeline <span class="sub-text" id="lblSceneStats">(0 cảnh)</span></div>
-            <div class="view-toggle" id="sceneViewToggle">
-              <button type="button" class="active" data-sview="filmstrip">Phim</button>
-              <button type="button" data-sview="list">Danh sách</button>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button class="btn btn-sm btn-ghost" id="btnUndoEdit" style="display:none;padding:3px 7px;font-size:11px;">↩ Hoàn tác</button>
+              <div class="view-toggle" id="sceneViewToggle">
+                <button type="button" class="active" data-sview="filmstrip">Phim</button>
+                <button type="button" data-sview="list">Danh sách</button>
+              </div>
             </div>
           </div>
+
+          <div class="ai-receipt" id="aiReceiptBar">
+            <span class="ai-receipt-dot"></span>
+            <span id="aiReceiptText">AI đã dựng xong</span>
+          </div>
+
           <div class="filmstrip-wrap" id="sceneFilmstrip"></div>
           <div class="scene-list" id="sceneList" style="display:none;">
-            <div class="sub-text">Chưa có cảnh nào — sang tab Dựng để bắt đầu.</div>
+            <div class="sub-text">Chưa có cảnh nào. Sang tab Dựng để bắt đầu.</div>
           </div>
+        </div>
+
+        <!-- 3. Slim Floating AI Agent Command Bar -->
+        <div class="chat-log" id="chatLog"></div>
+        <div class="ai-pill-bar">
+          <button class="btn-round" id="btnChatMic" title="Nói lệnh tiếng Việt">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          </button>
+          <input id="inputChat" placeholder="Nhắn AI sửa: rút 15s, xóa cảnh 2, đổi chữ..." />
+          <span class="sub-text" id="lblChatModelTag" style="display:none;">Sẵn sàng</span>
+          <button class="btn-round send" id="btnSendChat" title="Gửi lệnh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+          </button>
+        </div>
+
+        <!-- 4. CapCut-Style Icon Tool Dock -->
+        <div class="tool-dock">
+          <button class="dock-btn" id="btnOpenColorSheet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg>
+            <span>Màu</span>
+          </button>
+          <button class="dock-btn" id="btnOpenAudioSheet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span>Âm thanh</span>
+          </button>
+          <button class="dock-btn" id="btnTidyTimeline">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+            <span>Dọn gọn</span>
+          </button>
+          <button class="dock-btn" id="btnToggleSafeZone">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/></svg>
+            <span>Khung 9:16</span>
+          </button>
+          <button class="dock-btn primary-dock" id="btnOpenExportSheet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Xuất</span>
+          </button>
         </div>
       </section>
 
       <!-- =========================================================
-           TAB 3: DỰ ÁN & PC (Saved Projects + PC/Mac Remote Control)
+           TAB 3: DỰ ÁN & PC (Saved Projects + PC/Mac Remote)
            ========================================================= -->
       <section class="view-pane" id="view-projects">
-        <!-- Saved Projects on Device -->
         <div class="card">
           <div class="card-head">
-            <div class="card-title">Dự án đã lưu trên máy</div>
-            <button class="btn btn-sm btn-primary" id="btnSaveProjectSnap">+ Lưu dự án này</button>
+            <div class="card-title">Dự án đã lưu</div>
+            <button class="btn btn-sm btn-primary" id="btnSaveProjectSnap">+ Lưu hiện tại</button>
           </div>
-          <div class="sub-text">Lưu nhanh kịch bản, thứ tự cảnh &amp; cấu hình màu của dự án hiện tại để mở lại bất cứ lúc nào.</div>
           <div id="savedProjectsList" style="display:flex;flex-direction:column;gap:8px;">
             <div class="sub-text">Chưa có dự án nào được lưu.</div>
           </div>
         </div>
 
-        <!-- PC / MacBook Remote Control -->
-        <div class="card" style="border-color:rgba(37,99,235,0.42);">
+        <div class="card">
           <div class="card-head">
-            <div class="card-title">Điều khiển PC / MacBook từ xa</div>
+            <div class="card-title">Kết nối PC / MacBook</div>
             <span class="ver-pill">Wi-Fi / Tailscale</span>
           </div>
-          <div class="sub-text">Với clip quay 4K/10-bit nặng hoặc cần Whisper + FFmpeg + xuất thẳng dự án <strong>CapCut Desktop / Final Cut Pro</strong>: bật mục <strong>10. MCP &amp; Remote</strong> trên máy tính rồi dán link vào đây.</div>
+          <div class="sub-text">Dán link Remote từ Editor Lỏ máy tính để xử lý clip 4K nặng bằng Whisper &amp; xuất dự án CapCut Desktop / Final Cut Pro.</div>
           <div class="row">
             <input class="inp" id="inputRemoteUrl" placeholder="http://192.168.x.x:8765/remote?token=..." />
             <button class="btn btn-sm btn-primary" id="btnOpenRemote">Mở ↗</button>
@@ -310,72 +301,110 @@
       </section>
     </main>
 
-    <!-- v3.4 STICKY SMART ACTION BAR (1-thumb Auto Edit on Tab 1!) -->
+    <!-- STICKY SMART ACTION BAR (Tab 1 when clips loaded) -->
     <div class="sticky-cta-bar" id="stickyCtaBar">
       <div class="sticky-cta-meta">
         <div class="sticky-cta-title" id="stickyCtaTitle">0 clip sẵn sàng</div>
         <div class="sticky-cta-sub" id="stickyCtaSub">9:16 · Tự động</div>
       </div>
-      <button class="btn btn-primary" id="btnStickyAutoEdit" style="padding:10px 16px;font-weight:700;">▶ Dựng ngay</button>
+      <button class="btn btn-primary" id="btnStickyAutoEdit" style="padding:10px 18px;border-radius:99px;">▶ Dựng ngay</button>
     </div>
 
-    <!-- 3 COHESIVE BOTTOM TABS -->
+    <!-- 3-TAB FROSTED BOTTOM NAV -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-view="create">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
         <span>Dựng</span>
       </button>
       <button class="nav-btn" data-view="edit">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-        <span>Xem &amp; Sửa</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <span>Biên tập</span>
       </button>
       <button class="nav-btn" data-view="projects">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        <span>Dự án &amp; PC</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span>Dự án</span>
       </button>
     </nav>
   </div>
 
-  <!-- SHEET 1: SETTINGS (Real Gemini API Models + Auto-Fetch + Theme + Update) -->
+  <!-- SHEET 0: EXPORT & REPURPOSE (Clean CapCut-style Export Sheet!) -->
+  <div class="sheet-bg" id="sheetExport">
+    <div class="sheet-card">
+      <div class="sheet-handle"></div>
+      <div class="card-head">
+        <div>
+          <div class="card-title">Xuất Video Đầu Ra</div>
+          <div class="sub-text" id="lblExportEngineDesc">WebCodecs / Media3 GPU 1080p</div>
+        </div>
+        <select id="selectExportQuality" style="width:auto;padding:5px 9px;font-size:12px;">
+          <option value="1080p" selected>1080p HD</option>
+          <option value="720p">720p Nhanh</option>
+        </select>
+      </div>
+
+      <div class="feat-tags" id="exportFeatTags"></div>
+      <label class="check-row"><input type="checkbox" id="chkBurnSub" checked /><span>Đốt phụ đề lên video xuất</span></label>
+
+      <div class="prog-wrap" id="exportProgWrap">
+        <div class="row" style="justify-content:space-between;">
+          <span class="sub-text" id="exportProgText" style="color:var(--ink);font-weight:600;">Đang xuất video...</span>
+          <button class="btn btn-sm btn-ghost" id="btnCancelExport" style="color:var(--danger);padding:2px 6px;">Hủy</button>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="exportProgFill"></div></div>
+      </div>
+
+      <button class="btn btn-emerald btn-block" id="btnExportMain">Xuất Video 1080p → Mở CapCut</button>
+
+      <div class="row" style="flex-wrap:wrap;gap:6px;">
+        <button class="btn btn-sm" style="flex:1;" id="btnOpenCapCut">Mở CapCut</button>
+        <button class="btn btn-sm" style="flex:1;" id="btnExportSrt">Xuất .SRT</button>
+        <button class="btn btn-sm" style="flex:1;" id="btnExportPcZip">CapCut PC</button>
+        <button class="btn btn-sm" style="flex:1;" id="btnOpenYoutubeSheet">Gói YouTube</button>
+        <button class="btn btn-sm" style="flex:1;" id="btnOpenHighlightSheet">Tách 9:16</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 1: SETTINGS -->
   <div class="sheet-bg" id="sheetSettings">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <div class="card-title">Cài đặt &amp; Model Gemini thật</div>
+        <div class="card-title">Cài đặt &amp; Gemini AI</div>
         <button class="btn btn-sm btn-ghost" data-close-sheet>Đóng</button>
       </div>
       <div>
-        <div class="sub-text" style="margin-bottom:4px;">Gemini API Key (tự động nạp danh sách model thật đang mở trên Key)</div>
+        <div class="sub-text" style="margin-bottom:4px;">Gemini API Key</div>
         <input class="inp" type="password" id="inputApiKey" placeholder="AIzaSy..." />
       </div>
       <div class="row">
         <select id="selectModel" style="flex:1;"></select>
-        <button class="btn btn-sm btn-primary" id="btnFetchModels">Nạp model thật</button>
+        <button class="btn btn-sm" id="btnFetchModels">Nạp model</button>
       </div>
-      <div class="sub-text" id="lblModelHint">Xếp hạng ưu tiên: Bản Pro / Thinking mới nhất → Flash mới nhất → Flash-Lite.</div>
+      <div class="sub-text" id="lblModelHint">Ưu tiên: Pro mới nhất → Flash → Flash-Lite.</div>
       <div>
-        <div class="sub-text" style="margin-bottom:4px;">Từ điển thuật ngữ riêng (cách nhau bằng dấu phẩy)</div>
+        <div class="sub-text" style="margin-bottom:4px;">Từ điển thuật ngữ riêng</div>
         <input class="inp" id="inputDict" placeholder="Vd: Sony ZV-1, CapCut, S-Log3, Editor Lỏ" />
       </div>
       <div class="row" style="justify-content:space-between;">
         <button class="btn btn-sm" id="btnToggleTheme">Đổi Sáng / Tối</button>
         <button class="btn btn-sm" id="btnCheckPwa">Kiểm tra cập nhật</button>
       </div>
-      <button class="btn btn-primary btn-block" id="btnSaveSettings">Lưu &amp; Nạp Model</button>
+      <button class="btn btn-primary btn-block" id="btnSaveSettings">Lưu cài đặt</button>
     </div>
   </div>
 
-  <!-- SHEET 2: COLOR & LUT (Applied live in Preview AND GPU Media3 Export!) -->
+  <!-- SHEET 2: COLOR & LUT -->
   <div class="sheet-bg" id="sheetColor">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <div class="card-title">Màu phim &amp; Bộ lọc (áp thẳng vào xuất 1080p)</div>
+        <div class="card-title">Màu phim &amp; Bộ lọc LUT</div>
         <button class="btn btn-sm btn-ghost" data-close-sheet>Xong</button>
       </div>
       <div class="row">
-        <button class="btn btn-sm btn-primary" style="flex:1;" id="btnAutoGrade">✨ Tự cân màu 1 chạm</button>
-        <button class="btn btn-sm" id="btnImportCube">+ Nạp .cube</button>
+        <button class="btn btn-sm btn-primary" style="flex:1;" id="btnAutoGrade">✨ Cân màu tự động</button>
+        <button class="btn btn-sm" id="btnImportCube">+ .cube</button>
         <button class="btn btn-sm btn-ghost" id="btnResetColor">Đặt lại</button>
         <input type="file" id="fileInputCube" accept=".cube" hidden />
       </div>
@@ -388,30 +417,28 @@
     </div>
   </div>
 
-  <!-- SHEET 3: INTEGRATED AUDIO, BGM, BEAT-SYNC, PEAK SFX & VOICE CLEAN -->
+  <!-- SHEET 3: AUDIO, BGM, BEAT-SYNC & SFX -->
   <div class="sheet-bg" id="sheetAudio">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <div class="card-title">Nhạc nền, Beat-Sync &amp; Hiệu ứng SFX</div>
+        <div class="card-title">Nhạc nền &amp; Hiệu ứng SFX</div>
         <button class="btn btn-sm btn-ghost" data-close-sheet>Xong</button>
       </div>
-
-      <div class="sub-text" id="lblAudioBgmStatus">Nhạc nền: Chưa chọn (có thể bật nhạc nền dịu tự động hoặc chọn file MP3/WAV).</div>
+      <div class="sub-text" id="lblAudioBgmStatus">Chưa chọn nhạc nền.</div>
       <div class="row">
-        <button class="btn btn-sm btn-primary" style="flex:1;" id="btnPickBgmSheet">🎵 Chọn nhạc MP3/WAV</button>
-        <button class="btn btn-sm btn-emerald" style="flex:1;" id="btnApplyBeatSyncNow">Cắt khớp nhịp nhạc</button>
+        <button class="btn btn-sm btn-primary" style="flex:1;" id="btnPickBgmSheet">Chọn nhạc MP3/WAV</button>
+        <button class="btn btn-sm" style="flex:1;" id="btnApplyBeatSyncNow">Cắt khớp nhịp</button>
       </div>
       <div class="slider-row"><span>Âm lượng</span><input type="range" id="rngBgmVol" min="5" max="80" value="32" /><span id="valBgmVol">32%</span></div>
-      <label class="check-row"><input type="checkbox" id="chkBgmAutoDuck" checked /> Tự hạ nhỏ nhạc nền khi có lời thoại (Auto-Ducking)</label>
-      <label class="check-row"><input type="checkbox" id="chkAudioSfxPeak" checked /> Canh mốc SFX theo đỉnh sóng âm (Peak-Aligned)</label>
-
+      <label class="check-row"><input type="checkbox" id="chkBgmAutoDuck" checked /><span>Tự hạ nhỏ nhạc khi có lời thoại</span></label>
+      <label class="check-row"><input type="checkbox" id="chkAudioSfxPeak" checked /><span>Canh SFX theo đỉnh sóng âm</span></label>
       <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
-        <div class="sub-text" id="lblAudioSfxStatus">Kho SFX cá nhân: 0 mẫu (đang dùng bộ mặc định).</div>
+        <div class="sub-text" id="lblAudioSfxStatus">Kho SFX cá nhân: 0 mẫu.</div>
         <div class="row">
-          <button class="btn btn-sm" style="flex:1;" id="btnAudioImportSfx">+ Nhập file SFX</button>
-          <button class="btn btn-sm" style="flex:1;" id="btnAudioExportSfx">Xuất SFX.wav</button>
-          <button class="btn btn-sm" style="flex:1;" id="btnAudioCleanFile">Lọc giọng -14 LUFS</button>
+          <button class="btn btn-sm" style="flex:1;" id="btnAudioImportSfx">+ Nhập SFX</button>
+          <button class="btn btn-sm" style="flex:1;" id="btnAudioExportSfx">Xuất .wav</button>
+          <button class="btn btn-sm" style="flex:1;" id="btnAudioCleanFile">Lọc -14 LUFS</button>
         </div>
         <input type="file" id="fileAudioSfx" accept="audio/*" multiple hidden />
         <input type="file" id="fileAudioClean" accept="audio/*,video/*" hidden />
@@ -420,7 +447,7 @@
     </div>
   </div>
 
-  <!-- SHEET 4: SCENE INSPECTOR (with Zoom, Mute, Duplicate, Delete) -->
+  <!-- SHEET 4: SCENE INSPECTOR -->
   <div class="sheet-bg" id="sheetScene">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
@@ -429,16 +456,16 @@
         <button class="btn btn-sm btn-ghost" data-close-sheet>Đóng</button>
       </div>
       <div>
-        <div class="sub-text" style="margin-bottom:4px;">Nội dung chữ / phụ đề cảnh này</div>
+        <div class="sub-text" style="margin-bottom:4px;">Phụ đề cảnh này</div>
         <input class="inp" id="inpScSub" placeholder="Để trống nếu không hiện chữ..." />
       </div>
       <div class="row">
         <div style="flex:1;">
-          <div class="sub-text" style="margin-bottom:4px;">Thời lượng (giây)</div>
+          <div class="sub-text" style="margin-bottom:4px;">Thời lượng (s)</div>
           <input class="inp" id="inpScDur" type="number" step="0.1" min="0.4" max="30" />
         </div>
         <div style="flex:1;">
-          <div class="sub-text" style="margin-bottom:4px;">Điểm bắt đầu gốc (s)</div>
+          <div class="sub-text" style="margin-bottom:4px;">Điểm đầu gốc (s)</div>
           <input class="inp" id="inpScSrc" type="number" step="0.1" min="0" />
         </div>
       </div>
@@ -453,12 +480,12 @@
           <option value="hit">Sub Hit</option>
         </select>
         <select id="selScTrans" style="flex:1;">
-          <option value="none">Chuyển cảnh: Cắt thẳng</option>
-          <option value="fade">Mờ dần (Crossfade)</option>
+          <option value="none">Cắt thẳng</option>
+          <option value="fade">Mờ dần</option>
         </select>
       </div>
-      <label class="check-row"><input type="checkbox" id="chkScMute" /> 🔇 Tắt tiếng gốc ở cảnh này</label>
-      <label class="check-row"><input type="checkbox" id="chkScLock" /> 🔒 Khóa cảnh này (AI Agent sẽ không sửa/xóa khi bạn chat)</label>
+      <label class="check-row"><input type="checkbox" id="chkScMute" /><span>Tắt tiếng gốc cảnh này</span></label>
+      <label class="check-row"><input type="checkbox" id="chkScLock" /><span>🔒 Khóa cảnh (bảo vệ khỏi AI sửa)</span></label>
       <div class="row">
         <button class="btn btn-sm" style="color:var(--danger);" id="btnDeleteScene">Xóa</button>
         <button class="btn btn-sm" id="btnDuplicateScene">Nhân đôi</button>
@@ -467,26 +494,26 @@
     </div>
   </div>
 
-  <!-- SHEET 5: EXTERNAL AI (Antigravity / Contact Sheet / JSON) -->
+  <!-- SHEET 5: EXTERNAL AI -->
   <div class="sheet-bg" id="sheetExternalAi">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <div class="card-title">Dùng AI ngoài (Antigravity / Claude / JSON)</div>
+        <div class="card-title">Dùng AI ngoài (Contact Sheet &amp; JSON)</div>
         <button class="btn btn-sm btn-ghost" data-close-sheet>Đóng</button>
       </div>
-      <div class="sub-text"><strong>Luồng chuẩn:</strong> (1) Xuất ảnh Contact Sheet → (2) Copy lệnh AI (tự quét độ mượt trước) → gửi cả 2 vào Antigravity → (3) Dán JSON nhận về.</div>
-      <button class="btn btn-primary btn-block" id="btnToolExportSheet">🖼 Xuất ảnh Contact Sheet (3 khung/clip)</button>
+      <div class="sub-text">Xuất Contact Sheet → Copy lệnh AI → Gửi Antigravity / Claude → Dán JSON nhận về.</div>
+      <button class="btn btn-primary btn-block" id="btnToolExportSheet">Xuất ảnh Contact Sheet</button>
       <div class="row">
         <button class="btn btn-sm" style="flex:1;" id="btnToolCopyPrompt">Copy lệnh AI</button>
-        <button class="btn btn-sm btn-emerald" style="flex:1;" id="btnToolPasteJson">📋 Dán &amp; Áp JSON</button>
+        <button class="btn btn-sm" style="flex:1;" id="btnToolPasteJson">Dán &amp; Áp JSON</button>
       </div>
-      <textarea id="txtToolJson" placeholder='Dán JSON {"timeline": {...}} hoặc {"scenes": [...]} vào đây...'></textarea>
+      <textarea id="txtToolJson" placeholder='Dán JSON {"timeline": {...}} vào đây...'></textarea>
       <button class="btn btn-primary btn-block" id="btnToolApplyJson">Áp dụng JSON lên Timeline</button>
     </div>
   </div>
 
-  <!-- SHEET 6: POST-EXPORT REPURPOSE (YouTube Package & Highlight 9:16) -->
+  <!-- SHEET 6: REPURPOSE -->
   <div class="sheet-bg" id="sheetRepurpose">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
@@ -496,13 +523,13 @@
       </div>
       <div id="rep-youtube" style="display:none;flex-direction:column;gap:10px;">
         <div class="row">
-          <button class="btn btn-primary" style="flex:1;" id="btnToolGenYt">Tạo Chapters &amp; 5 Tiêu đề</button>
+          <button class="btn btn-primary" style="flex:1;" id="btnToolGenYt">Tạo Chapters &amp; Tiêu đề</button>
           <button class="btn btn-sm" id="btnToolCopyYt">Copy</button>
         </div>
         <div class="out-box" id="outToolYt"></div>
       </div>
       <div id="rep-highlight" style="display:none;flex-direction:column;gap:10px;">
-        <button class="btn btn-primary btn-block" id="btnToolRunHl">Nhặt 2–3 đoạn Highlight 9:16 đắt giá</button>
+        <button class="btn btn-primary btn-block" id="btnToolRunHl">Nhặt 2-3 đoạn Highlight 9:16</button>
         <div id="toolHlList" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
     </div>
@@ -510,7 +537,6 @@
 
   <div class="toast" id="toast"></div>
 
-  <!-- Core Engines -->
   <script src="./capcut-template-bundle.js"></script>
   <script src="./theme-packs.js"></script>
   <script src="./audio-engine.js"></script>
