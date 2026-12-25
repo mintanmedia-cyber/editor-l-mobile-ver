@@ -1,7 +1,7 @@
 {
-  "name": "Editor Lỏ v3.6.0 - Mobile Studio",
+  "name": "Editor Lỏ v3.6.1 - Mobile Studio",
   "short_name": "Editor Lỏ",
-  "description": "Editor Lỏ Mobile v3.6.0 (Android/iOS/PWA): Apple Pro / Linear Studio Theme, WebCodecs MP4, CapCut Filmstrip, Karaoke, Scene Lock & Media3 1080p",
+  "description": "Editor Lỏ Mobile v3.6.1 (Android/iOS/PWA): Apple Pro / Linear Studio Theme, WebCodecs MP4, CapCut Filmstrip, Karaoke, Scene Lock & Media3 1080p",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#09090b",

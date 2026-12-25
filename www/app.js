@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.6.0';
+  const PWA_APP_VERSION = '3.6.1';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -832,7 +832,8 @@
         hideBuildProgress();
         switchView('edit');
         const saved = Object.values(speechMap).reduce((a, b) => a + (b.savedSec || 0), 0);
-        const rejCnt = valid.filter((m) => !m.pinned && m._brollQuality && m._brollQuality.rejected).length;
+        const usedIds = new Set(state.scenes.map((s) => s.mediaId));
+        const rejCnt = valid.filter((m) => !m.pinned && m._brollQuality && m._brollQuality.rejected && !usedIds.has(m.id)).length;
         const brollCnt = state.scenes.filter((s) => s.track === 'b_roll').length;
         const modelLbl = builtByAi && usedModelName ? usedModelName : (state._beatCutDurs ? 'Offline Beat-Cut' : 'Offline Thông minh');
         const rcParts = [`${state.scenes.length} cảnh (${getTotalDuration().toFixed(1)}s)`, `AI: ${modelLbl}`];
@@ -1073,7 +1074,18 @@
       ctx.fillText('Chưa có video — vào tab Dựng để bắt đầu', canvas.width / 2, canvas.height / 2);
       return;
     }
-    const srcEl = media.type === 'image' ? media.imgEl : (vid.readyState >= 2 && vid.videoWidth > 0 ? vid : null);
+    let srcEl = media.type === 'image' ? media.imgEl : (vid.readyState >= 2 && vid.videoWidth > 0 ? vid : null);
+    if (!srcEl && (media.thumbUrl || media.thumb)) {
+      if (!media._thumbImg) {
+        const ti = new Image();
+        ti.onload = () => { media._thumbReady = true; drawCurrentFrame(); };
+        ti.src = media.thumbUrl || media.thumb;
+        media._thumbImg = ti;
+      }
+      if (media._thumbImg && media._thumbImg.complete && media._thumbImg.naturalWidth > 0) {
+        srcEl = media._thumbImg;
+      }
+    }
     if (srcEl) {
       renderSceneToCanvas(canvas, srcEl, sc, state.playhead, true);
       if (!_previewLastCanvas) _previewLastCanvas = document.createElement('canvas');
@@ -1083,6 +1095,9 @@
       _previewLastCanvas.getContext('2d').drawImage(canvas, 0, 0);
     } else if (_previewLastCanvas && _previewLastCanvas.width === canvas.width) {
       ctx.drawImage(_previewLastCanvas, 0, 0);
+    } else {
+      ctx.fillStyle = '#0b0c10'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (sc) drawSubtitleOverlay(ctx, canvas.width, canvas.height, sc, state.playhead);
     }
     if (state.safeZone916 && state.aspect === '9:16') {
       ctx.save();

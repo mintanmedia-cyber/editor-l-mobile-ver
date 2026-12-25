@@ -1,4 +1,4 @@
-name: Build Editor Lo v3.6.0 Mobile (Android APK & iOS IPA)
+name: Build Editor Lo v3.6.1 Mobile (Android APK & iOS IPA)
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             v="${GITHUB_REF_NAME#v}"
           else
-            v=$(node -p "require('./package.json').version || '3.6.0'")
+            v=$(node -p "require('./package.json').version || '3.6.1'")
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm install
@@ -75,7 +75,7 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             v="${GITHUB_REF_NAME#v}"
           else
-            v=$(node -p "require('./package.json').version || '3.6.0'")
+            v=$(node -p "require('./package.json').version || '3.6.1'")
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm install

@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
   const EditorLo = (global.EditorLo = global.EditorLo || {});
-  const FILLER_REGEX = /\b(ừm+|ờm+|à+|ờ+|umm+|uh+|uhh+|er+|ah+|kiểu như|thì là mà|nói chung là)\b/gi;
+  const FILLER_REGEX = /(?:^|[\s,;.!?])(ừm+|ờm+|à+|ờ+|umm+|uh+|uhh+|er+|ah+|kiểu như|thì là mà|nói chung là)(?=$|[\s,;.!?])/gi;
 
   // Real official Gemini API models (live /v1beta/models automatically adds newer Pro/Flash models enabled on user's Key!)
   const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro';
@@ -25,6 +25,10 @@
 
   function cleanFillerText(text) {
     const raw = String(text || '');
+    if (EditorLo.EditorialQC && typeof EditorLo.EditorialQC.cleanVietnameseFillersText === 'function') {
+      const r = EditorLo.EditorialQC.cleanVietnameseFillersText(raw);
+      return { cleaned: r.cleaned, removedCount: r.removed.length, removedWords: r.removed.map((x) => x.text) };
+    }
     const matches = raw.match(FILLER_REGEX) || [];
     const cleaned = raw.replace(FILLER_REGEX, ' ').replace(/\s{2,}/g, ' ').replace(/\s+([,.;!?])/g, '$1').trim();
     return { cleaned, removedCount: matches.length, removedWords: matches };

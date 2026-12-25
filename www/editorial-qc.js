@@ -33,7 +33,7 @@
     'lưu ý', 'đặc biệt', 'nguyên nhân', 'cách làm', 'mẹo', 'review', 'ẩn mình',
   ]);
 
-  const NUM_TOKEN_RE = /^\d+([.,]\d+)?(%|k|tr|triệu|nghìn|đ|vnd|s|giây|phút|h|gb|mb|fps|x|\+)?$/i;
+  const NUM_TOKEN_RE = /^(?:\d{2,}([.,]\d+)?|\d+([.,]\d+)?(%|k|tr|triệu|nghìn|đ|vnd|s|giây|phút|h|gb|mb|fps|x|\+))$/i;
   const ACRONYM_RE = /^[A-Z0-9]{2,6}$/;
 
   function normWord(w) {
@@ -107,7 +107,10 @@
       prev = nw;
     }
 
-    const cleaned = out.join(' ').replace(/\s+([,.!?])/g, '$1').trim();
+    let cleaned = out.join(' ').replace(/\s+([,.!?])/g, '$1').trim();
+    if (cleaned && removed.length) {
+      cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+    }
     return { cleaned, removed };
   }
 
