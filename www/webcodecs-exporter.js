@@ -116,13 +116,13 @@
 
     let voiceBus = limiter;
     if (state.voiceClean) {
-      const hp = octx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
-      const comp = octx.createDynamicsCompressor();
-      comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3;
-      comp.attack.value = 0.015; comp.release.value = 0.18;
-      hp.connect(comp); comp.connect(limiter);
-      voiceBus = hp;
+      const voiceIn = octx.createGain();
+      if (EditorLo.AudioEngine && EditorLo.AudioEngine.applyBroadcastVoiceChain) {
+        EditorLo.AudioEngine.applyBroadcastVoiceChain(octx, voiceIn, limiter);
+      } else {
+        voiceIn.connect(limiter);
+      }
+      voiceBus = voiceIn;
     }
 
     // Decode unique speech audio clips

@@ -184,13 +184,13 @@
         limiter.connect(destNode);
 
         if (state.voiceClean) {
-          const hp = audioCtx.createBiquadFilter();
-          hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
-          const comp = audioCtx.createDynamicsCompressor();
-          comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3;
-          comp.attack.value = 0.015; comp.release.value = 0.18;
-          hp.connect(comp); comp.connect(limiter);
-          masterBus = hp;
+          const voiceIn = audioCtx.createGain();
+          if (EditorLo.AudioEngine && EditorLo.AudioEngine.applyBroadcastVoiceChain) {
+            EditorLo.AudioEngine.applyBroadcastVoiceChain(audioCtx, voiceIn, limiter);
+          } else {
+            voiceIn.connect(limiter);
+          }
+          masterBus = voiceIn;
         } else {
           masterBus = limiter;
         }

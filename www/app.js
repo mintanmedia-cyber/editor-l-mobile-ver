@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.5.0';
+  const PWA_APP_VERSION = '3.6.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -23,7 +23,9 @@
     noScriptMode: true,
     autoThemeTitles: true,
     scriptText: '',
-    captionMode: '2word_upper',
+    captionMode: 'karaoke_word',
+    keyLayout: false,
+    mainKey: '',
     sfxMode: 'auto',
     enableSfx: true,
     enableBgm: false,
@@ -110,7 +112,8 @@
       const data = {
         theme: state.theme, projectName: state.projectName, aspect: state.aspect,
         themePackId: state.themePackId, noScriptMode: state.noScriptMode,
-        captionMode: state.captionMode, sfxMode: state.sfxMode, enableBgm: state.enableBgm,
+        captionMode: state.captionMode, keyLayout: state.keyLayout, mainKey: state.mainKey,
+        sfxMode: state.sfxMode, enableBgm: state.enableBgm,
         autoBeatCut: state.autoBeatCut, bgmVolume: state.bgmVolume, bgmAutoDuck: state.bgmAutoDuck,
         sendAudioToAi: state.sendAudioToAi, autoCutSilence: state.autoCutSilence,
         voiceClean: state.voiceClean, muteOriginalAudio: state.muteOriginalAudio,
@@ -173,10 +176,59 @@
     document.querySelectorAll('.sheet-bg.open').forEach((s) => s.classList.remove('open'));
   }
 
+  function syncSfxCreateLabel() {
+    const el = $('lblSfxNameCreate');
+    if (!el) return;
+    const n = (state.personalSfx || []).length;
+    if (state.sfxMode === 'none') {
+      el.textContent = 'Đang tắt SFX khi dựng';
+    } else {
+      el.textContent = n > 0
+        ? `Tự động canh đỉnh · ${n} mẫu SFX riêng`
+        : 'Tự động canh đỉnh · 0 mẫu riêng';
+    }
+  }
+
+  function refreshMobileQcPill() {
+    const btn = $('btnMobileQc');
+    if (!btn || !EditorLo.EditorialQC) return;
+    if (!state.scenes || !state.scenes.length) {
+      btn.style.display = 'none';
+      if ($('mobileQcBar')) $('mobileQcBar').style.display = 'none';
+      return;
+    }
+    const qc = EditorLo.EditorialQC.runMobileTimelineQc(state.scenes, state.media, state);
+    state._lastQc = qc;
+    btn.style.display = 'inline-flex';
+    btn.textContent = qc.fixableCount > 0 ? `QC ${qc.score} · !` : `✓ QC ${qc.score}`;
+    btn.style.borderColor = qc.score >= 90 ? 'rgba(48,209,88,0.45)' : 'rgba(255,214,10,0.45)';
+    btn.style.color = qc.score >= 90 ? '#30D158' : '#FFD60A';
+
+    const bar = $('mobileQcBar');
+    if (bar && bar.style.display === 'flex') renderMobileQcBar(qc);
+  }
+
+  function renderMobileQcBar(qc) {
+    const bar = $('mobileQcBar');
+    const sum = $('mobileQcSummary');
+    const lst = $('mobileQcList');
+    const fixBtn = $('btnMobileQcFix');
+    if (!bar || !sum || !lst || !qc) return;
+    sum.textContent = qc.summaryVi || `QC ${qc.score}/100`;
+    if (fixBtn) fixBtn.style.display = qc.fixableCount > 0 ? 'inline-flex' : 'none';
+    lst.innerHTML = (qc.checks || []).map((c) => {
+      const ic = c.status === 'pass' ? '<span style="color:#30D158;">✓</span>' : '<span style="color:#FFD60A;">!</span>';
+      return `<div>${ic} <strong style="color:var(--ink-2);">${escapeHtml(c.label)}:</strong> ${escapeHtml(c.detail)}</div>`;
+    }).join('');
+  }
+
   /* ---- UI Sync ---- */
   function syncControlsFromState() {
     $('inputProjectName').value = state.projectName;
     $('selectCaptionMode').value = state.captionMode;
+    if ($('chkKeyLayout')) $('chkKeyLayout').checked = Boolean(state.keyLayout);
+    if ($('wrapMainKey')) $('wrapMainKey').style.display = state.keyLayout ? 'block' : 'none';
+    if ($('inputMainKey')) $('inputMainKey').value = state.mainKey || '';
     $('selectSfxMode').value = state.sfxMode;
     $('chkAutoCutSilence').checked = Boolean(state.autoCutSilence);
     $('chkVoiceClean').checked = Boolean(state.voiceClean);
@@ -212,6 +264,7 @@
       else szBtn.textContent = state.safeZone916 ? '9:16 Bật' : '9:16 Tắt';
     }
     syncBgmLabels();
+    syncSfxCreateLabel();
     refreshExportFeatureTags();
     populateModelSelect();
   }
@@ -748,11 +801,25 @@
         state.scenes = EditorLo.DirectorEngine.buildAutoTimeline(state, speechMap, parsed);
       }
 
-      // 3. Tidy Up
-      showBuildProgress('3/4 · Dọn gọn cảnh trùng & hoàn thiện...', 92);
+      // 3. Tidy Up + v3.6 Vietnamese Dead-Weight Clean + Keywords + Tab 1 SFX Resource Sync
+      showBuildProgress('3/4 · Dọn gọn, lọc mỡ thừa tiếng Việt & khớp SFX...', 92);
       if (EditorLo.SmartWorkflow && state.scenes.length) {
         const td = EditorLo.SmartWorkflow.tidyMobileScenes(state);
         if (td.ok && td.scenes.length) state.scenes = td.scenes;
+      }
+      if (EditorLo.EditorialQC && state.scenes.length) {
+        const dw = EditorLo.EditorialQC.applyDeadWeightTrimToScenes(state.scenes);
+        state.scenes = dw.scenes.map((sc, i) => {
+          const kws = EditorLo.EditorialQC.extractVietnameseKeywords(sc.subtitle || '', 2);
+          let sfxVal = sc.sfx;
+          if (state.sfxMode !== 'none' && (!sfxVal || sfxVal === 'none') && (i === 0 || i % 2 === 1)) {
+            const pool = ['pop', 'whoosh', 'swish', 'ding'];
+            sfxVal = pool[i % pool.length];
+          } else if (state.sfxMode === 'none') {
+            sfxVal = 'none';
+          }
+          return { ...sc, keywords: kws, sfx: sfxVal };
+        });
       }
       state._lastAiScenes = state.scenes.map((s) => ({ ...s }));
       state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
@@ -813,7 +880,60 @@
     return state.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration) || state.scenes[state.scenes.length - 1] || null;
   }
 
+  function drawKeyLayoutOverlay(ctx, cw, ch, sc) {
+    if (!state.keyLayout || !sc || !EditorLo.EditorialQC) return;
+    const isPort = cw < ch;
+    const kl = EditorLo.EditorialQC.deriveKeyLayoutForScene(sc, state.scenes, state.projectName, state.mainKey);
+    ctx.save();
+    // 1. Main Key Top Band (~11% height)
+    if (kl.mainKey) {
+      const fs = Math.round(isPort ? cw * 0.046 : ch * 0.052);
+      ctx.font = `800 ${fs}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = Math.min(cw * 0.84, ctx.measureText(kl.mainKey).width);
+      const padX = fs * 0.65, padY = fs * 0.36;
+      const cy = isPort ? ch * 0.11 : ch * 0.10;
+      const rw = tw + padX * 2, rh = fs * 1.25 + padY * 2;
+      const rx = (cw - rw) / 2, ry = cy - rh / 2;
+      ctx.fillStyle = 'rgba(10, 12, 18, 0.84)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fs * 0.42);
+      else ctx.rect(rx, ry, rw, rh);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 214, 10, 0.55)';
+      ctx.lineWidth = Math.max(1.5, fs * 0.07);
+      ctx.stroke();
+      ctx.fillStyle = '#FFD60A';
+      ctx.fillText(kl.mainKey, cw / 2, cy, cw * 0.82);
+    }
+    // 2. Synced Sub Key Chip (just above subtitle band)
+    if (kl.subKey) {
+      const sfs = Math.round(isPort ? cw * 0.036 : ch * 0.042);
+      ctx.font = `700 ${sfs}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = Math.min(cw * 0.82, ctx.measureText(kl.subKey).width);
+      const padX = sfs * 0.55, padY = sfs * 0.28;
+      const cy = isPort ? ch * 0.58 : ch * 0.74;
+      const rw = tw + padX * 2, rh = sfs * 1.22 + padY * 2;
+      const rx = (cw - rw) / 2, ry = cy - rh / 2;
+      ctx.fillStyle = 'rgba(10, 132, 255, 0.22)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, 999);
+      else ctx.rect(rx, ry, rw, rh);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(100, 210, 255, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillText(kl.subKey, cw / 2, cy, cw * 0.80);
+    }
+    ctx.restore();
+  }
+
   function drawSubtitleOverlay(ctx, cw, ch, sc, currentT) {
+    if (sc && state.keyLayout) drawKeyLayoutOverlay(ctx, cw, ch, sc);
     if (!sc || state.captionMode === 'none') return;
     let activeTxt = sc.subtitle ? String(sc.subtitle).trim() : '';
     let activeRole = sc.textRole || 'emphasis_caption';
@@ -837,8 +957,9 @@
     const isPort = cw < ch;
     const isBig = ['hook_title', 'chapter_title', 'price_highlight'].includes(activeRole);
     const fontSize = Math.round(isPort ? (isBig ? cw * 0.068 : cw * 0.052) : (isBig ? ch * 0.082 : ch * 0.062));
+    const kwHelper = EditorLo.EditorialQC && EditorLo.EditorialQC.isKeywordWord;
 
-    // v3.4 Karaoke Word-by-Word Highlight (CapCut / Hormozi style!)
+    // v3.6 Karaoke Word-by-Word + Keyword Highlighting (#FFD60A keywords, #38BDF8 active spoken word)
     if (state.captionMode === 'karaoke_word' && !isBig) {
       const allWords = activeTxt.split(/\s+/).filter(Boolean);
       if (allWords.length) {
@@ -860,7 +981,7 @@
         const padX = fontSize * 0.55, padY = fontSize * 0.34;
         const rx = (cw - totalW) / 2 - padX, ry = cy - fontSize * 0.65 - padY;
         const rw = totalW + padX * 2, rh = fontSize * 1.3 + padY * 2;
-        ctx.fillStyle = 'rgba(9, 11, 16, 0.80)';
+        ctx.fillStyle = 'rgba(9, 11, 16, 0.82)';
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fontSize * 0.32);
         else ctx.rect(rx, ry, rw, rh);
@@ -871,7 +992,8 @@
         ctx.strokeStyle = '#000000';
         pageWords.forEach((wd, wi) => {
           const upper = wd.toUpperCase();
-          ctx.fillStyle = wi === relActive ? '#fde047' : '#ffffff';
+          const isKw = kwHelper ? kwHelper(wd, activeTxt, sc.keywords) : false;
+          ctx.fillStyle = isKw ? '#FFD60A' : (wi === relActive ? '#38BDF8' : '#ffffff');
           ctx.strokeText(upper, xCur, cy);
           ctx.fillText(upper, xCur, cy);
           xCur += widths[wi] + spaceW;
@@ -889,7 +1011,7 @@
     }
     ctx.save();
     ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
 
     const maxW = cw * 0.84;
@@ -909,7 +1031,7 @@
 
     const padX = fontSize * 0.55, padY = fontSize * 0.30;
     const rx = (cw - mw) / 2 - padX, ry = cy - bh / 2 - padY, rw = mw + padX * 2, rh = bh + padY * 2;
-    ctx.fillStyle = 'rgba(9, 11, 16, 0.76)';
+    ctx.fillStyle = 'rgba(9, 11, 16, 0.78)';
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fontSize * 0.32);
     else ctx.rect(rx, ry, rw, rh);
@@ -917,11 +1039,19 @@
 
     ctx.lineWidth = Math.max(3, fontSize * 0.11);
     ctx.strokeStyle = '#000000';
-    ctx.fillStyle = isBig ? '#fde047' : '#ffffff';
+    const spaceW = ctx.measureText(' ').width;
     capped.forEach((ln, idx) => {
       const y = (cy - bh / 2) + (idx + 0.5) * lh;
-      ctx.strokeText(ln, cw / 2, y);
-      ctx.fillText(ln, cw / 2, y);
+      const lWords = ln.split(/\s+/).filter(Boolean);
+      const lTotal = lWords.reduce((s, w, wi) => s + ctx.measureText(w).width + (wi ? spaceW : 0), 0);
+      let xCur = (cw - lTotal) / 2;
+      lWords.forEach((wd) => {
+        const isKw = !isBig && kwHelper ? kwHelper(wd, activeTxt, sc.keywords) : false;
+        ctx.fillStyle = isBig || isKw ? '#FFD60A' : '#ffffff';
+        ctx.strokeText(wd, xCur, y);
+        ctx.fillText(wd, xCur, y);
+        xCur += ctx.measureText(wd).width + spaceW;
+      });
     });
     ctx.restore();
   }
@@ -1151,6 +1281,7 @@
       const sc = state.scenes.find((x) => x.id === row.dataset.sid);
       if (sc) openSceneEditor(sc);
     }));
+    refreshMobileQcPill();
   }
 
   /* ---- AI Agent Chat ---- */
@@ -1624,7 +1755,26 @@
     $('inputScript').addEventListener('input', (e) => { state.scriptText = e.target.value; });
     $('inputProjectName').addEventListener('change', (e) => { state.projectName = e.target.value.trim() || 'EditorLo_Mobile'; savePrefs(); });
     $('selectCaptionMode').addEventListener('change', (e) => { state.captionMode = e.target.value; savePrefs(); drawCurrentFrame(); });
-    $('selectSfxMode').addEventListener('change', (e) => { state.sfxMode = e.target.value; state.enableSfx = state.sfxMode !== 'none'; savePrefs(); refreshExportFeatureTags(); });
+    if ($('chkKeyLayout')) {
+      $('chkKeyLayout').addEventListener('change', (e) => {
+        state.keyLayout = e.target.checked;
+        if ($('wrapMainKey')) $('wrapMainKey').style.display = state.keyLayout ? 'block' : 'none';
+        savePrefs(); drawCurrentFrame();
+      });
+    }
+    if ($('inputMainKey')) {
+      $('inputMainKey').addEventListener('input', (e) => { state.mainKey = e.target.value; savePrefs(); drawCurrentFrame(); });
+    }
+    $('selectSfxMode').addEventListener('change', (e) => {
+      state.sfxMode = e.target.value;
+      state.enableSfx = state.sfxMode !== 'none';
+      syncSfxCreateLabel();
+      savePrefs();
+      refreshExportFeatureTags();
+    });
+    if ($('btnPickSfxCreate')) {
+      $('btnPickSfxCreate').addEventListener('click', () => $('fileAudioSfx').click());
+    }
     $('chkAutoCutSilence').addEventListener('change', (e) => { state.autoCutSilence = e.target.checked; savePrefs(); });
     $('chkVoiceClean').addEventListener('change', (e) => { state.voiceClean = e.target.checked; savePrefs(); });
     $('chkMuteOriginal').addEventListener('change', (e) => {
@@ -1650,7 +1800,7 @@
     $('btnRunAutoEdit').addEventListener('click', runAutoEdit);
     $('btnOpenExternalAi').addEventListener('click', () => openSheet('sheetExternalAi'));
 
-    // Tab 2: Preview, Edit, Audio Sheet & Export
+    // Tab 2: Preview, Edit, Audio Sheet, Auto-QC & Export
     $('btnPlayPause').addEventListener('click', () => (state.isPlaying ? stopPlayback() : startPlayback()));
     $('btnMutePreview').addEventListener('click', () => {
       state.mutedPreview = !state.mutedPreview;
@@ -1664,14 +1814,46 @@
     $('btnOpenColorSheet').addEventListener('click', () => openSheet('sheetColor'));
     $('btnOpenAudioSheet').addEventListener('click', () => { syncBgmLabels(); openSheet('sheetAudio'); });
     $('btnToggleSafeZone').addEventListener('click', () => { state.safeZone916 = !state.safeZone916; syncControlsFromState(); drawCurrentFrame(); savePrefs(); });
+    if ($('btnMobileQc')) {
+      $('btnMobileQc').addEventListener('click', () => {
+        const bar = $('mobileQcBar');
+        if (!bar || !EditorLo.EditorialQC) return;
+        const open = bar.style.display === 'flex';
+        bar.style.display = open ? 'none' : 'flex';
+        if (!open) {
+          const qc = EditorLo.EditorialQC.runMobileTimelineQc(state.scenes, state.media, state);
+          renderMobileQcBar(qc);
+        }
+      });
+    }
+    if ($('btnMobileQcFix')) {
+      $('btnMobileQcFix').addEventListener('click', () => {
+        if (!EditorLo.EditorialQC || !state.scenes.length) return;
+        pushUndo('Trước sửa nhanh Auto-QC');
+        const res = EditorLo.EditorialQC.autoFixMobileQc(state.scenes, state.media, state);
+        state.scenes = res.scenes; state.playhead = 0;
+        renderSceneList(); syncVideoSourceAndDraw(true);
+        if (res.qc) renderMobileQcBar(res.qc);
+        toast(res.summary || 'Đã sửa nhanh các lỗi QC!');
+      });
+    }
     $('btnTidyTimeline').addEventListener('click', () => {
       if (!EditorLo.SmartWorkflow) return;
       pushUndo('Trước khi dọn gọn');
       const r = EditorLo.SmartWorkflow.tidyMobileScenes(state);
       if (!r.ok) return toast(r.error);
-      state.scenes = r.scenes; state.playhead = 0;
+      let nextScenes = r.scenes;
+      let extra = '';
+      if (EditorLo.EditorialQC) {
+        const dw = EditorLo.EditorialQC.applyDeadWeightTrimToScenes(nextScenes);
+        nextScenes = dw.scenes;
+        if (dw.removedScenes || dw.cleanedCaptions) {
+          extra = ` · Lọc mỡ thừa: -${dw.removedScenes} cảnh, sửa ${dw.cleanedCaptions} câu`;
+        }
+      }
+      state.scenes = nextScenes; state.playhead = 0;
       renderSceneList(); syncVideoSourceAndDraw(true);
-      toast(r.summary);
+      toast(r.summary + extra);
     });
     $('btnUndoEdit').addEventListener('click', () => {
       if (!state.undoStack.length) return;
@@ -1774,7 +1956,8 @@
       const added = await EditorLo.AudioEngine.importPersonalSfxFiles(fs);
       state.personalSfx = state.personalSfx.concat(added);
       $('lblAudioSfxStatus').textContent = `Kho SFX cá nhân: ${state.personalSfx.length} mẫu sẵn sàng (đã đo đỉnh peak).`;
-      toast(`Đã nhập +${added.length} mẫu SFX cá nhân!`);
+      syncSfxCreateLabel();
+      toast(`Đã nạp +${added.length} mẫu SFX vào tài nguyên dựng!`);
       e.target.value = '';
     });
     $('btnAudioExportSfx').addEventListener('click', async () => {

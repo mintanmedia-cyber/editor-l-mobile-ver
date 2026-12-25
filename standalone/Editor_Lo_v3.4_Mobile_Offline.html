@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Editor Lỏ v3.5 Mobile</title>
+  <title>Editor Lỏ v3.6 Mobile</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
         <img src="./icons/icon-192.png" alt="EL" />
         <div class="brand-stack">
           <span class="brand-title">Editor Lỏ</span>
-          <span class="brand-sub"><span class="ver-pill">v3.5</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
+          <span class="brand-sub"><span class="ver-pill">v3.6</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
         </div>
       </div>
       <div class="topbar-actions">
@@ -102,6 +102,20 @@
             </div>
           </div>
 
+          <div class="ios-row">
+            <div class="ios-row-l">
+              <div class="ios-row-title">Tài nguyên SFX</div>
+              <div class="ios-row-sub" id="lblSfxNameCreate">Tự động canh đỉnh · 0 mẫu riêng</div>
+            </div>
+            <div class="row">
+              <select id="selectSfxMode" style="width:auto;padding:5px 8px;font-size:12px;">
+                <option value="auto">Tự động</option>
+                <option value="none">Tắt</option>
+              </select>
+              <button class="btn btn-sm" id="btnPickSfxCreate">+ SFX</button>
+            </div>
+          </div>
+
           <label class="ios-row" style="cursor:pointer;">
             <div class="ios-row-l">
               <div class="ios-row-title">Cắt khớp nhịp trống</div>
@@ -139,32 +153,29 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div class="adv-inner">
-            <div>
-              <div class="sub-text" style="margin-bottom:4px;">Tên dự án</div>
-              <input class="inp" id="inputProjectName" value="EditorLo_Mobile" />
-            </div>
             <div class="row">
+              <div style="flex:1;">
+                <div class="sub-text" style="margin-bottom:4px;">Tên dự án</div>
+                <input class="inp" id="inputProjectName" value="EditorLo_Mobile" />
+              </div>
               <div style="flex:1;">
                 <div class="sub-text" style="margin-bottom:4px;">Kiểu phụ đề</div>
                 <select id="selectCaptionMode">
-                  <option value="karaoke_word">Karaoke từng từ</option>
-                  <option value="2word_upper" selected>2 từ IN HOA</option>
+                  <option value="karaoke_word" selected>Karaoke + Từ khóa</option>
+                  <option value="2word_upper">2 từ IN HOA</option>
                   <option value="sentence">Câu ngắn</option>
                   <option value="none">Tắt chữ</option>
                 </select>
               </div>
-              <div style="flex:1;">
-                <div class="sub-text" style="margin-bottom:4px;">Hiệu ứng SFX</div>
-                <select id="selectSfxMode">
-                  <option value="auto">Tự động Peak</option>
-                  <option value="none">Tắt SFX</option>
-                </select>
-              </div>
+            </div>
+            <label class="check-row"><input type="checkbox" id="chkKeyLayout" /><span>Key Layout (Tiêu đề trên + Ý phụ dưới)</span></label>
+            <div id="wrapMainKey" style="display:none;">
+              <input class="inp" id="inputMainKey" placeholder="Tiêu đề chính dải trên (để trống = AI tự đặt)..." />
             </div>
             <label class="check-row"><input type="checkbox" id="chkEnableBgm" /><span>Nhạc nền dịu tự động (không cần file)</span></label>
-            <label class="check-row"><input type="checkbox" id="chkSendAudioToAi" checked /><span>AI nghe thoại thật (cắt nói vấp)</span></label>
+            <label class="check-row"><input type="checkbox" id="chkSendAudioToAi" checked /><span>AI nghe thoại &amp; lọc mỡ thừa tiếng Việt</span></label>
             <label class="check-row"><input type="checkbox" id="chkAutoCutSilence" checked /><span>Cắt khoảng lặng kèm đệm hơi</span></label>
-            <label class="check-row"><input type="checkbox" id="chkVoiceClean" checked /><span>Lọc ồn &amp; chuẩn âm -14 LUFS</span></label>
+            <label class="check-row"><input type="checkbox" id="chkVoiceClean" checked /><span>Lọc Giọng Studio 5 bước (-14 LUFS)</span></label>
             <label class="check-row"><input type="checkbox" id="chkJudge2Pass" /><span>Soi chéo Judge Vòng 2</span></label>
             <div>
               <div class="sub-text" style="margin-bottom:4px;">Học nhịp từ video mẫu (YouTube)</div>
@@ -214,6 +225,7 @@
             <div style="display:flex;align-items:center;gap:6px;">
               <span style="font-size:12.5px;font-weight:700;letter-spacing:-0.015em;">Timeline</span>
               <span class="sub-text" id="lblSceneStats" style="font-size:11px;">(0 cảnh)</span>
+              <button class="btn btn-sm" id="btnMobileQc" style="display:none;padding:2px 7px;font-size:10.5px;border-radius:99px;" title="Kiểm định Auto-QC trước khi xuất">QC 100</button>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <button class="btn btn-sm btn-ghost" id="btnUndoEdit" style="display:none;padding:3px 7px;font-size:11px;">↩ Hoàn tác</button>
@@ -227,6 +239,14 @@
           <div class="ai-receipt" id="aiReceiptBar">
             <span class="ai-receipt-dot"></span>
             <span id="aiReceiptText">AI đã dựng xong</span>
+          </div>
+
+          <div id="mobileQcBar" style="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--border);font-size:11px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span id="mobileQcSummary" style="font-weight:650;color:var(--ink);">Auto-QC</span>
+              <button class="btn btn-sm btn-primary" id="btnMobileQcFix" style="display:none;padding:3px 9px;font-size:10.5px;">Sửa nhanh</button>
+            </div>
+            <div id="mobileQcList" style="display:flex;flex-direction:column;gap:3px;color:var(--muted);"></div>
           </div>
 
           <div class="filmstrip-wrap" id="sceneFilmstrip"></div>
@@ -1286,11 +1306,49 @@
     };
   }
 
+  /* ---- v3.6: Broadcast 5-Step Voice Polish WebAudio Chain ----
+   * 1. Highpass 80Hz (remove wind/AC rumble)
+   * 2. Warmth EQ (+1.5dB @ 180Hz)
+   * 3. Presence EQ (+2.0dB @ 3.2kHz)
+   * 4. Gentle de-harsh lowpass (14.5kHz)
+   * 5. Smooth vocal compressor (-20dB, ratio 2.5, attack 10ms, release 120ms)
+   */
+  function applyBroadcastVoiceChain(ctx, sourceNode, destNode) {
+    if (!ctx || !sourceNode || !destNode) return sourceNode;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.7;
+
+    const warm = ctx.createBiquadFilter();
+    warm.type = 'peaking'; warm.frequency.value = 180; warm.Q.value = 1.2; warm.gain.value = 1.5;
+
+    const pres = ctx.createBiquadFilter();
+    pres.type = 'peaking'; pres.frequency.value = 3200; pres.Q.value = 1.4; pres.gain.value = 2.0;
+
+    const deharsh = ctx.createBiquadFilter();
+    deharsh.type = 'lowpass'; deharsh.frequency.value = 14500; deharsh.Q.value = 0.7;
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 2.5;
+    comp.attack.value = 0.01; comp.release.value = 0.12;
+
+    const makeup = ctx.createGain();
+    makeup.gain.value = 1.12; // ~+1dB broadcast makeup
+
+    sourceNode.connect(hp);
+    hp.connect(warm);
+    warm.connect(pres);
+    pres.connect(deharsh);
+    deharsh.connect(comp);
+    comp.connect(makeup);
+    makeup.connect(destNode);
+    return makeup;
+  }
+
   EditorLo.AudioEngine = {
     SFX_CATALOG, ensureAudioContext, applyEdgeFades30ms, encodeWavPCM16,
     analyzeMediaAudio, synthesizeSfxSamples, previewSfx, synthesizeFlowBgm,
     measurePeakSec, importPersonalSfxFiles, resolveMobileSfxSample, mixMobileSfxStemWav,
-    extractSpeechAudioForGemini, buildMasterBgmSfxWav
+    extractSpeechAudioForGemini, buildMasterBgmSfxWav, applyBroadcastVoiceChain
   };
 })(window);
 
@@ -6600,13 +6658,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
     let voiceBus = limiter;
     if (state.voiceClean) {
-      const hp = octx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
-      const comp = octx.createDynamicsCompressor();
-      comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3;
-      comp.attack.value = 0.015; comp.release.value = 0.18;
-      hp.connect(comp); comp.connect(limiter);
-      voiceBus = hp;
+      const voiceIn = octx.createGain();
+      if (EditorLo.AudioEngine && EditorLo.AudioEngine.applyBroadcastVoiceChain) {
+        EditorLo.AudioEngine.applyBroadcastVoiceChain(octx, voiceIn, limiter);
+      } else {
+        voiceIn.connect(limiter);
+      }
+      voiceBus = voiceIn;
     }
 
     // Decode unique speech audio clips
@@ -7099,13 +7157,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         limiter.connect(destNode);
 
         if (state.voiceClean) {
-          const hp = audioCtx.createBiquadFilter();
-          hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.707;
-          const comp = audioCtx.createDynamicsCompressor();
-          comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3;
-          comp.attack.value = 0.015; comp.release.value = 0.18;
-          hp.connect(comp); comp.connect(limiter);
-          masterBus = hp;
+          const voiceIn = audioCtx.createGain();
+          if (EditorLo.AudioEngine && EditorLo.AudioEngine.applyBroadcastVoiceChain) {
+            EditorLo.AudioEngine.applyBroadcastVoiceChain(audioCtx, voiceIn, limiter);
+          } else {
+            voiceIn.connect(limiter);
+          }
+          masterBus = voiceIn;
         } else {
           masterBus = limiter;
         }
@@ -7669,13 +7727,446 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
 </script>
   <script>
+/* Editor Lo Mobile v3.6.0 - Editorial Quality Core
+ * #1 Vietnamese Dead-Weight Auto-Trim (fillers, stutters, repeat-takes, 0 tokens)
+ * #2 Pre-Export Auto-QC Gate (clipped-word guard, micro-cuts, hook check, 1-click Auto-Fix)
+ * #4 Karaoke Keyword Highlighting & Key Layout (Main Key top / Sub Key lower)
+ */
+(function (global) {
+  'use strict';
+  const EditorLo = (global.EditorLo = global.EditorLo || {});
+
+  const HARD_FILLERS = new Set([
+    'ừm', 'ừmm', 'ưm', 'ờ', 'ờm', 'à', 'ừ', 'ơ', 'ehm', 'hm', 'hmm',
+    'hử', 'ừa', 'ậm', 'uhm', 'um', 'uh', 'er', 'erm', 'ah',
+  ]);
+
+  const SOFT_FILLERS = new Set(['đó', 'đấy', 'ấy', 'thế', 'vậy']);
+
+  const PHRASE_FILLERS = [
+    'kiểu như là', 'kiểu như', 'kiểu là', 'kiểu kiểu',
+    'đại loại là', 'đại loại', 'nói chung là', 'nói chung',
+    'thật ra thì', 'thật ra là', 'thế thì là', 'tóm lại là',
+    'tóm lại', 'thì là mà', 'thì là', 'cái là', 'cái mà', 'gọi là',
+  ];
+
+  const DEMO_PREFIX = new Set([
+    'cái', 'điều', 'chỗ', 'người', 'con', 'bên', 'lúc', 'khi', 'vấn', 'đề',
+    'như', 'vì', 'do', 'sau', 'trước', 'từ', 'ở', 'trong', 'ngoài',
+  ]);
+
+  const VI_POWER_KEYWORDS = new Set([
+    'bí quyết', 'quan trọng', 'miễn phí', 'sự thật', 'cảnh báo', 'sai lầm',
+    'duy nhất', 'tuyệt đối', 'lưu ngay', 'đỉnh', 'siêu', 'cực kỳ', 'bất ngờ',
+    'đắt giá', 'tốt nhất', 'nhanh nhất', 'tiết kiệm', 'giảm giá', 'chốt',
+    'lưu ý', 'đặc biệt', 'nguyên nhân', 'cách làm', 'mẹo', 'review', 'ẩn mình',
+  ]);
+
+  const NUM_TOKEN_RE = /^\d+([.,]\d+)?(%|k|tr|triệu|nghìn|đ|vnd|s|giây|phút|h|gb|mb|fps|x|\+)?$/i;
+  const ACRONYM_RE = /^[A-Z0-9]{2,6}$/;
+
+  function normWord(w) {
+    return String(w || '').trim().toLowerCase().replace(/[^a-z0-9à-ỹ]/gi, '');
+  }
+
+  function tokenizeNorm(text) {
+    return String(text || '').split(/\s+/).map(normWord).filter(Boolean);
+  }
+
+  function prefixJaccard(a, b) {
+    if (!a.length || !b.length) return 0;
+    let pref = 0;
+    const minL = Math.min(a.length, b.length);
+    for (let i = 0; i < minL; i++) {
+      if (a[i] === b[i]) pref++;
+      else break;
+    }
+    const setA = new Set(a);
+    const setB = new Set(b);
+    let inter = 0;
+    setA.forEach((x) => { if (setB.has(x)) inter++; });
+    const union = new Set([...setA, ...setB]).size || 1;
+    return Math.max(pref / Math.max(1, minL), inter / union);
+  }
+
+  function escapeRegex(s) {
+    return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /* ---- #1: Vietnamese Dead-Weight Cleaner ---- */
+  function cleanVietnameseFillersText(text) {
+    const raw = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return { cleaned: '', removed: [] };
+
+    const removed = [];
+    let cur = raw;
+
+    for (const pf of PHRASE_FILLERS) {
+      const re = new RegExp(`(?:^|[,.;]\\s*)${escapeRegex(pf)}(?:[,\\s]+|$)`, 'gi');
+      if (re.test(cur)) {
+        const next = cur.replace(re, ' ').replace(/^[\s,;.]+|[\s,;.]+$/g, '').replace(/\s+/g, ' ');
+        if (next && next !== cur && next.length >= 2) {
+          removed.push({ kind: 'filler', text: pf, reason: `Cụm từ đệm '${pf}'` });
+          cur = next;
+        }
+      }
+    }
+
+    const words = cur.split(/\s+/).filter(Boolean);
+    const out = [];
+    let prev = '';
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const nw = normWord(w);
+      if (!nw) continue;
+      if (nw === prev && nw.length <= 10) {
+        removed.push({ kind: 'stutter', text: w, reason: `Nói vấp lặp từ '${w}'` });
+        continue;
+      }
+      const isEdge = i === 0 || i === words.length - 1 || /[,.]$/.test(w);
+      if (HARD_FILLERS.has(nw) && (isEdge || words.length <= 3)) {
+        removed.push({ kind: 'filler', text: w, reason: `Từ đệm '${w}'` });
+        continue;
+      }
+      if (i === words.length - 1 && SOFT_FILLERS.has(nw) && !DEMO_PREFIX.has(prev) && words.length >= 4 && /,$/.test(words[i - 1])) {
+        removed.push({ kind: 'filler', text: w, reason: `Từ đệm chốt câu '${w}'` });
+        continue;
+      }
+      out.push(w);
+      prev = nw;
+    }
+
+    const cleaned = out.join(' ').replace(/\s+([,.!?])/g, '$1').trim();
+    return { cleaned, removed };
+  }
+
+  function detectDeadWeightScenes(scenes) {
+    const list = Array.isArray(scenes) ? scenes : [];
+    const candidates = [];
+    let totalSec = 0;
+
+    for (let i = 0; i < list.length; i++) {
+      const sc = list[i];
+      if (!sc || sc.locked) continue;
+      const txt = String(sc.subtitle || '').trim();
+      const dur = Number(sc.duration) || 0;
+      const toks = tokenizeNorm(txt);
+
+      if (toks.length) {
+        const isPureFiller = toks.every((t) => HARD_FILLERS.has(t) || SOFT_FILLERS.has(t)) ||
+          PHRASE_FILLERS.includes(txt.toLowerCase().replace(/[.,\s]+$/g, ''));
+        if (isPureFiller) {
+          candidates.push({ kind: 'filler', sceneIndex: i, text: txt, sec: dur, reason: `Cảnh #${i + 1} chỉ chứa từ đệm '${txt}'` });
+          totalSec += dur;
+          continue;
+        }
+        // Repeat-take against next scene
+        if (i + 1 < list.length && list[i + 1]) {
+          const nextToks = tokenizeNorm(list[i + 1].subtitle || '');
+          if (toks.length >= 2 && nextToks.length >= 3) {
+            const sim = prefixJaccard(toks, nextToks);
+            if (sim >= 0.58 && nextToks.length >= toks.length) {
+              candidates.push({
+                kind: 'repeat_take', sceneIndex: i, text: txt, sec: dur,
+                reason: `Cảnh #${i + 1} giống quay đúp của cảnh #${i + 2} (${Math.round(sim * 100)}% trùng ý)`,
+              });
+              totalSec += dur;
+              continue;
+            }
+          }
+        }
+        const cl = cleanVietnameseFillersText(txt);
+        if (cl.removed.length && cl.cleaned !== txt) {
+          candidates.push({
+            kind: cl.removed[0].kind, sceneIndex: i, captionOnly: true,
+            text: cl.removed.map((r) => r.text).join(', '), sec: 0.25,
+            reason: `Cảnh #${i + 1}: ${cl.removed[0].reason}`,
+          });
+          totalSec += 0.25;
+        }
+      }
+    }
+    return { candidates, totalSec: Math.round(totalSec * 10) / 10 };
+  }
+
+  function applyDeadWeightTrimToScenes(scenes) {
+    const dw = detectDeadWeightScenes(scenes);
+    const dropIdx = new Set(dw.candidates.filter((c) => !c.captionOnly).map((c) => c.sceneIndex));
+    let removedScenes = 0;
+    let cleanedCaptions = 0;
+    const next = [];
+
+    (scenes || []).forEach((sc, idx) => {
+      if (!sc) return;
+      if (dropIdx.has(idx) && !sc.locked && (scenes.length - removedScenes) > 1) {
+        removedScenes++;
+        return;
+      }
+      const copy = { ...sc };
+      if (copy.subtitle) {
+        const res = cleanVietnameseFillersText(copy.subtitle);
+        if (res.removed.length && res.cleaned && res.cleaned !== copy.subtitle) {
+          copy.subtitle = res.cleaned;
+          cleanedCaptions++;
+        }
+      }
+      if (Array.isArray(copy.subtitles)) {
+        copy.subtitles = copy.subtitles.map((cue) => {
+          if (!cue || !cue.text) return cue;
+          const res = cleanVietnameseFillersText(cue.text);
+          if (res.removed.length && res.cleaned && res.cleaned !== cue.text) {
+            cleanedCaptions++;
+            return { ...cue, text: res.cleaned };
+          }
+          return cue;
+        });
+      }
+      next.push(copy);
+    });
+
+    return { scenes: next, removedScenes, cleanedCaptions, report: dw };
+  }
+
+  /* ---- #4: Karaoke Keyword Highlighting & Key Layout ---- */
+  function extractVietnameseKeywords(text, maxKeywords = 2) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    const found = [];
+    const low = raw.toLowerCase();
+
+    for (const phrase of VI_POWER_KEYWORDS) {
+      if (phrase.includes(' ') && low.includes(phrase)) {
+        found.push(phrase);
+        if (found.length >= maxKeywords) return found;
+      }
+    }
+    for (const w of raw.split(/\s+/)) {
+      const cw = w.replace(/^[^a-z0-9À-ỹ]+|[^a-z0-9À-ỹ%+]+$/gi, '');
+      if (!cw) continue;
+      if (NUM_TOKEN_RE.test(cw) || ACRONYM_RE.test(cw) || VI_POWER_KEYWORDS.has(cw.toLowerCase())) {
+        if (!found.some((x) => x.toLowerCase() === cw.toLowerCase())) {
+          found.push(cw);
+          if (found.length >= maxKeywords) break;
+        }
+      }
+    }
+    return found;
+  }
+
+  function isKeywordWord(word, fullText, explicitKeywords) {
+    const cw = String(word || '').replace(/^[^a-z0-9À-ỹ]+|[^a-z0-9À-ỹ%+]+$/gi, '').toLowerCase();
+    if (!cw || cw.length < 2) return false;
+    const kws = Array.isArray(explicitKeywords) && explicitKeywords.length
+      ? explicitKeywords
+      : extractVietnameseKeywords(fullText || word, 3);
+    for (const kw of kws) {
+      const kLow = String(kw || '').toLowerCase();
+      if (!kLow) continue;
+      if (kLow === cw || kLow.split(/\s+/).includes(cw)) return true;
+    }
+    return false;
+  }
+
+  function deriveKeyLayoutForScene(sc, scenes, projectName, customMainKey) {
+    const main = String(customMainKey || '').trim()
+      || (scenes && scenes[0] && scenes[0].subtitle
+        ? String(scenes[0].subtitle).split(/\s+/).slice(0, 6).join(' ')
+        : String(projectName || 'EDITOR LỎ STUDIO').replace(/_/g, ' '));
+    const idx = Math.max(0, (scenes || []).indexOf(sc));
+    const subRaw = String((sc && (sc.subKey || sc.subtitle)) || '').trim();
+    const sub = subRaw ? `#${idx + 1} · ${subRaw.split(/\s+/).slice(0, 5).join(' ')}` : '';
+    return {
+      mainKey: main.toUpperCase().slice(0, 42),
+      subKey: sub.slice(0, 46),
+    };
+  }
+
+  /* ---- #2: Mobile Pre-Export Auto-QC Gate ---- */
+  function runMobileTimelineQc(scenes, media, appState) {
+    const list = Array.isArray(scenes) ? scenes : [];
+    const checks = [];
+    let score = 100;
+    let fixableCount = 0;
+
+    if (!list.length) {
+      return { score: 0, status: 'warn', fixableCount: 0, checks: [], summaryVi: 'Chưa có cảnh nào trên Timeline.' };
+    }
+
+    // 1. Vietnamese dead-weight
+    const dw = detectDeadWeightScenes(list);
+    if (dw.candidates.length > 0) {
+      fixableCount += dw.candidates.length;
+      score -= Math.min(20, dw.candidates.length * 5);
+      checks.push({
+        id: 'dead-weight',
+        label: 'Mỡ thừa tiếng Việt',
+        status: 'warn',
+        detail: `${dw.candidates.length} chỗ đệm/vấp/quay đúp (~${dw.totalSec}s).`,
+        fixable: true,
+      });
+    } else {
+      checks.push({ id: 'dead-weight', label: 'Mỡ thừa tiếng Việt', status: 'pass', detail: 'Lời thoại gọn sạch.' });
+    }
+
+    // 2. Micro-flicker cuts (<0.4s) & Clipped-word safety pad
+    const micro = list.filter((s) => !s.locked && Number(s.duration) > 0 && Number(s.duration) < 0.45);
+    if (micro.length > 0) {
+      fixableCount += micro.length;
+      score -= Math.min(18, micro.length * 6);
+      checks.push({
+        id: 'micro-cuts',
+        label: 'Lỗi cắt giật (<0.45s)',
+        status: 'warn',
+        detail: `${micro.length} cảnh quá ngắn dễ gây chớp hình.`,
+        fixable: true,
+      });
+    } else {
+      checks.push({ id: 'micro-cuts', label: 'Nhịp cắt & chống giật', status: 'pass', detail: `${list.length} cảnh có nhịp ổn định.` });
+    }
+
+    // 3. Clipped-word boundary guard (check if speech scene has tight 0-margin cut when media is longer)
+    const tightCuts = [];
+    list.forEach((sc, i) => {
+      if (sc.locked || sc.type === 'broll' || !sc.subtitle) return;
+      const m = (media || []).find((x) => x.id === sc.mediaId);
+      if (m && m.type === 'video' && Number(sc.start) > 0.08 && Number(sc.duration) < 1.3 && String(sc.subtitle).split(/\s+/).length >= 5) {
+        tightCuts.push(i);
+      }
+    });
+    if (tightCuts.length > 0) {
+      fixableCount += tightCuts.length;
+      score -= Math.min(15, tightCuts.length * 5);
+      checks.push({
+        id: 'clipped-words',
+        label: 'Chống cụt chữ ở mép cắt',
+        status: 'warn',
+        detail: `${tightCuts.length} cảnh thoại ngắn sát chữ -> có thể nới +0.08s đệm hơi.`,
+        fixable: true,
+        indices: tightCuts,
+      });
+    } else {
+      checks.push({ id: 'clipped-words', label: 'Chống cụt chữ', status: 'pass', detail: 'Mép cắt có khoảng thở an toàn.' });
+    }
+
+    // 4. SFX Resource check
+    const sfxOn = appState && appState.sfxMode !== 'none';
+    const sfxAssigned = list.filter((s) => s.sfx && s.sfx !== 'none').length;
+    if (sfxOn && sfxAssigned === 0 && list.length >= 2) {
+      fixableCount += 1;
+      score -= 6;
+      checks.push({
+        id: 'sfx-sync',
+        label: 'Tài nguyên SFX',
+        status: 'warn',
+        detail: 'Chưa rải SFX chuyển cảnh (bấm Sửa nhanh để tự gắn khớp Hook & chuyển cảnh).',
+        fixable: true,
+      });
+    } else {
+      checks.push({
+        id: 'sfx-sync',
+        label: 'Tài nguyên SFX',
+        status: 'pass',
+        detail: sfxOn ? `Đã rải ${sfxAssigned} điểm SFX canh đỉnh.` : 'Đang tắt SFX theo tùy chọn.',
+      });
+    }
+
+    // 5. Captions & Keywords
+    const withSub = list.filter((s) => (s.subtitle && s.subtitle.trim()) || (Array.isArray(s.subtitles) && s.subtitles.length)).length;
+    if (appState && appState.captionMode !== 'none' && withSub === 0) {
+      score -= 8;
+      checks.push({ id: 'captions', label: 'Phụ đề & Từ khóa', status: 'warn', detail: 'Chưa có dòng phụ đề nào.' });
+    } else {
+      checks.push({ id: 'captions', label: 'Phụ đề & Từ khóa', status: 'pass', detail: `${withSub}/${list.length} cảnh sẵn sàng phụ đề + tô từ khóa.` });
+    }
+
+    score = Math.max(0, Math.min(100, Math.round(score)));
+    const warns = checks.filter((c) => c.status !== 'pass').length;
+    const summaryVi = warns === 0
+      ? `QC ${score}/100 · Đạt chuẩn xuất!`
+      : `QC ${score}/100 · ${warns} cảnh báo (${fixableCount} sửa nhanh được)`;
+    return { score, status: warns === 0 ? 'pass' : 'warn', fixableCount, checks, summaryVi };
+  }
+
+  function autoFixMobileQc(scenes, media, appState) {
+    const notes = [];
+    // 1. Dead-weight Vietnamese trim
+    const dwRes = applyDeadWeightTrimToScenes(scenes);
+    let next = dwRes.scenes;
+    if (dwRes.removedScenes || dwRes.cleanedCaptions) {
+      notes.push(`Lọc mỡ thừa: -${dwRes.removedScenes} cảnh, sửa ${dwRes.cleanedCaptions} câu`);
+    }
+
+    // 2. Remove flicker cuts < 0.45s unless locked
+    const beforeMicro = next.length;
+    next = next.filter((s, idx) => s.locked || Number(s.duration) >= 0.45 || next.length <= 1 || idx === 0);
+    if (next.length < beforeMicro) {
+      notes.push(`Xóa ${beforeMicro - next.length} đoạn giật <0.45s`);
+    }
+
+    // 3. Breath-pad tight speech cuts (+0.08s) so words never clip
+    let padded = 0;
+    next = next.map((sc) => {
+      if (sc.locked || sc.type === 'broll' || !sc.subtitle) return sc;
+      const m = (media || []).find((x) => x.id === sc.mediaId);
+      if (m && m.type === 'video' && Number(sc.start) > 0.08 && Number(sc.duration) < 1.3 && String(sc.subtitle).split(/\s+/).length >= 5) {
+        const newStart = Math.max(0, Number(sc.start) - 0.06);
+        const maxDur = Math.max(0.5, (Number(m.duration) || 10) - newStart);
+        const newDur = Math.min(maxDur, Number(sc.duration) + 0.12);
+        padded++;
+        return { ...sc, start: Math.round(newStart * 100) / 100, duration: Math.round(newDur * 100) / 100 };
+      }
+      return sc;
+    });
+    if (padded) notes.push(`Nới đệm hơi chống cụt chữ (${padded} cảnh)`);
+
+    // 4. Auto-populate SFX on Hook + transitions if SFX enabled and currently empty
+    if (appState && appState.sfxMode !== 'none') {
+      const hasAnySfx = next.some((s) => s.sfx && s.sfx !== 'none');
+      if (!hasAnySfx && next.length >= 2) {
+        const pool = ['pop', 'whoosh', 'swish', 'ding'];
+        let placed = 0;
+        next = next.map((sc, i) => {
+          if (i === 0 || i % 2 === 1) {
+            placed++;
+            return { ...sc, sfx: pool[i % pool.length] };
+          }
+          return sc;
+        });
+        if (placed) notes.push(`Tự rải ${placed} SFX canh đỉnh`);
+      }
+    }
+
+    // 5. Annotate keywords on all scenes
+    next = next.map((sc) => ({
+      ...sc,
+      keywords: extractVietnameseKeywords(sc.subtitle || '', 2),
+    }));
+
+    const postQc = runMobileTimelineQc(next, media, appState);
+    return { scenes: next, qc: postQc, summary: notes.length ? notes.join(' · ') : 'Timeline đã đạt chuẩn QC!' };
+  }
+
+  EditorLo.EditorialQC = {
+    cleanVietnameseFillersText,
+    detectDeadWeightScenes,
+    applyDeadWeightTrimToScenes,
+    extractVietnameseKeywords,
+    isKeywordWord,
+    deriveKeyLayoutForScene,
+    runMobileTimelineQc,
+    autoFixMobileQc,
+  };
+})(window);
+
+</script>
+  <script>
 (function (global) {
   'use strict';
   const EditorLo = (global.EditorLo = global.EditorLo || {});
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.5.0';
+  const PWA_APP_VERSION = '3.6.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -7694,7 +8185,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     noScriptMode: true,
     autoThemeTitles: true,
     scriptText: '',
-    captionMode: '2word_upper',
+    captionMode: 'karaoke_word',
+    keyLayout: false,
+    mainKey: '',
     sfxMode: 'auto',
     enableSfx: true,
     enableBgm: false,
@@ -7781,7 +8274,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const data = {
         theme: state.theme, projectName: state.projectName, aspect: state.aspect,
         themePackId: state.themePackId, noScriptMode: state.noScriptMode,
-        captionMode: state.captionMode, sfxMode: state.sfxMode, enableBgm: state.enableBgm,
+        captionMode: state.captionMode, keyLayout: state.keyLayout, mainKey: state.mainKey,
+        sfxMode: state.sfxMode, enableBgm: state.enableBgm,
         autoBeatCut: state.autoBeatCut, bgmVolume: state.bgmVolume, bgmAutoDuck: state.bgmAutoDuck,
         sendAudioToAi: state.sendAudioToAi, autoCutSilence: state.autoCutSilence,
         voiceClean: state.voiceClean, muteOriginalAudio: state.muteOriginalAudio,
@@ -7844,10 +8338,59 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     document.querySelectorAll('.sheet-bg.open').forEach((s) => s.classList.remove('open'));
   }
 
+  function syncSfxCreateLabel() {
+    const el = $('lblSfxNameCreate');
+    if (!el) return;
+    const n = (state.personalSfx || []).length;
+    if (state.sfxMode === 'none') {
+      el.textContent = 'Đang tắt SFX khi dựng';
+    } else {
+      el.textContent = n > 0
+        ? `Tự động canh đỉnh · ${n} mẫu SFX riêng`
+        : 'Tự động canh đỉnh · 0 mẫu riêng';
+    }
+  }
+
+  function refreshMobileQcPill() {
+    const btn = $('btnMobileQc');
+    if (!btn || !EditorLo.EditorialQC) return;
+    if (!state.scenes || !state.scenes.length) {
+      btn.style.display = 'none';
+      if ($('mobileQcBar')) $('mobileQcBar').style.display = 'none';
+      return;
+    }
+    const qc = EditorLo.EditorialQC.runMobileTimelineQc(state.scenes, state.media, state);
+    state._lastQc = qc;
+    btn.style.display = 'inline-flex';
+    btn.textContent = qc.fixableCount > 0 ? `QC ${qc.score} · !` : `✓ QC ${qc.score}`;
+    btn.style.borderColor = qc.score >= 90 ? 'rgba(48,209,88,0.45)' : 'rgba(255,214,10,0.45)';
+    btn.style.color = qc.score >= 90 ? '#30D158' : '#FFD60A';
+
+    const bar = $('mobileQcBar');
+    if (bar && bar.style.display === 'flex') renderMobileQcBar(qc);
+  }
+
+  function renderMobileQcBar(qc) {
+    const bar = $('mobileQcBar');
+    const sum = $('mobileQcSummary');
+    const lst = $('mobileQcList');
+    const fixBtn = $('btnMobileQcFix');
+    if (!bar || !sum || !lst || !qc) return;
+    sum.textContent = qc.summaryVi || `QC ${qc.score}/100`;
+    if (fixBtn) fixBtn.style.display = qc.fixableCount > 0 ? 'inline-flex' : 'none';
+    lst.innerHTML = (qc.checks || []).map((c) => {
+      const ic = c.status === 'pass' ? '<span style="color:#30D158;">✓</span>' : '<span style="color:#FFD60A;">!</span>';
+      return `<div>${ic} <strong style="color:var(--ink-2);">${escapeHtml(c.label)}:</strong> ${escapeHtml(c.detail)}</div>`;
+    }).join('');
+  }
+
   /* ---- UI Sync ---- */
   function syncControlsFromState() {
     $('inputProjectName').value = state.projectName;
     $('selectCaptionMode').value = state.captionMode;
+    if ($('chkKeyLayout')) $('chkKeyLayout').checked = Boolean(state.keyLayout);
+    if ($('wrapMainKey')) $('wrapMainKey').style.display = state.keyLayout ? 'block' : 'none';
+    if ($('inputMainKey')) $('inputMainKey').value = state.mainKey || '';
     $('selectSfxMode').value = state.sfxMode;
     $('chkAutoCutSilence').checked = Boolean(state.autoCutSilence);
     $('chkVoiceClean').checked = Boolean(state.voiceClean);
@@ -7883,6 +8426,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       else szBtn.textContent = state.safeZone916 ? '9:16 Bật' : '9:16 Tắt';
     }
     syncBgmLabels();
+    syncSfxCreateLabel();
     refreshExportFeatureTags();
     populateModelSelect();
   }
@@ -8419,11 +8963,25 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         state.scenes = EditorLo.DirectorEngine.buildAutoTimeline(state, speechMap, parsed);
       }
 
-      // 3. Tidy Up
-      showBuildProgress('3/4 · Dọn gọn cảnh trùng & hoàn thiện...', 92);
+      // 3. Tidy Up + v3.6 Vietnamese Dead-Weight Clean + Keywords + Tab 1 SFX Resource Sync
+      showBuildProgress('3/4 · Dọn gọn, lọc mỡ thừa tiếng Việt & khớp SFX...', 92);
       if (EditorLo.SmartWorkflow && state.scenes.length) {
         const td = EditorLo.SmartWorkflow.tidyMobileScenes(state);
         if (td.ok && td.scenes.length) state.scenes = td.scenes;
+      }
+      if (EditorLo.EditorialQC && state.scenes.length) {
+        const dw = EditorLo.EditorialQC.applyDeadWeightTrimToScenes(state.scenes);
+        state.scenes = dw.scenes.map((sc, i) => {
+          const kws = EditorLo.EditorialQC.extractVietnameseKeywords(sc.subtitle || '', 2);
+          let sfxVal = sc.sfx;
+          if (state.sfxMode !== 'none' && (!sfxVal || sfxVal === 'none') && (i === 0 || i % 2 === 1)) {
+            const pool = ['pop', 'whoosh', 'swish', 'ding'];
+            sfxVal = pool[i % pool.length];
+          } else if (state.sfxMode === 'none') {
+            sfxVal = 'none';
+          }
+          return { ...sc, keywords: kws, sfx: sfxVal };
+        });
       }
       state._lastAiScenes = state.scenes.map((s) => ({ ...s }));
       state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
@@ -8484,7 +9042,60 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return state.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration) || state.scenes[state.scenes.length - 1] || null;
   }
 
+  function drawKeyLayoutOverlay(ctx, cw, ch, sc) {
+    if (!state.keyLayout || !sc || !EditorLo.EditorialQC) return;
+    const isPort = cw < ch;
+    const kl = EditorLo.EditorialQC.deriveKeyLayoutForScene(sc, state.scenes, state.projectName, state.mainKey);
+    ctx.save();
+    // 1. Main Key Top Band (~11% height)
+    if (kl.mainKey) {
+      const fs = Math.round(isPort ? cw * 0.046 : ch * 0.052);
+      ctx.font = `800 ${fs}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = Math.min(cw * 0.84, ctx.measureText(kl.mainKey).width);
+      const padX = fs * 0.65, padY = fs * 0.36;
+      const cy = isPort ? ch * 0.11 : ch * 0.10;
+      const rw = tw + padX * 2, rh = fs * 1.25 + padY * 2;
+      const rx = (cw - rw) / 2, ry = cy - rh / 2;
+      ctx.fillStyle = 'rgba(10, 12, 18, 0.84)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fs * 0.42);
+      else ctx.rect(rx, ry, rw, rh);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 214, 10, 0.55)';
+      ctx.lineWidth = Math.max(1.5, fs * 0.07);
+      ctx.stroke();
+      ctx.fillStyle = '#FFD60A';
+      ctx.fillText(kl.mainKey, cw / 2, cy, cw * 0.82);
+    }
+    // 2. Synced Sub Key Chip (just above subtitle band)
+    if (kl.subKey) {
+      const sfs = Math.round(isPort ? cw * 0.036 : ch * 0.042);
+      ctx.font = `700 ${sfs}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = Math.min(cw * 0.82, ctx.measureText(kl.subKey).width);
+      const padX = sfs * 0.55, padY = sfs * 0.28;
+      const cy = isPort ? ch * 0.58 : ch * 0.74;
+      const rw = tw + padX * 2, rh = sfs * 1.22 + padY * 2;
+      const rx = (cw - rw) / 2, ry = cy - rh / 2;
+      ctx.fillStyle = 'rgba(10, 132, 255, 0.22)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, 999);
+      else ctx.rect(rx, ry, rw, rh);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(100, 210, 255, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillText(kl.subKey, cw / 2, cy, cw * 0.80);
+    }
+    ctx.restore();
+  }
+
   function drawSubtitleOverlay(ctx, cw, ch, sc, currentT) {
+    if (sc && state.keyLayout) drawKeyLayoutOverlay(ctx, cw, ch, sc);
     if (!sc || state.captionMode === 'none') return;
     let activeTxt = sc.subtitle ? String(sc.subtitle).trim() : '';
     let activeRole = sc.textRole || 'emphasis_caption';
@@ -8508,8 +9119,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const isPort = cw < ch;
     const isBig = ['hook_title', 'chapter_title', 'price_highlight'].includes(activeRole);
     const fontSize = Math.round(isPort ? (isBig ? cw * 0.068 : cw * 0.052) : (isBig ? ch * 0.082 : ch * 0.062));
+    const kwHelper = EditorLo.EditorialQC && EditorLo.EditorialQC.isKeywordWord;
 
-    // v3.4 Karaoke Word-by-Word Highlight (CapCut / Hormozi style!)
+    // v3.6 Karaoke Word-by-Word + Keyword Highlighting (#FFD60A keywords, #38BDF8 active spoken word)
     if (state.captionMode === 'karaoke_word' && !isBig) {
       const allWords = activeTxt.split(/\s+/).filter(Boolean);
       if (allWords.length) {
@@ -8531,7 +9143,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         const padX = fontSize * 0.55, padY = fontSize * 0.34;
         const rx = (cw - totalW) / 2 - padX, ry = cy - fontSize * 0.65 - padY;
         const rw = totalW + padX * 2, rh = fontSize * 1.3 + padY * 2;
-        ctx.fillStyle = 'rgba(9, 11, 16, 0.80)';
+        ctx.fillStyle = 'rgba(9, 11, 16, 0.82)';
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fontSize * 0.32);
         else ctx.rect(rx, ry, rw, rh);
@@ -8542,7 +9154,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         ctx.strokeStyle = '#000000';
         pageWords.forEach((wd, wi) => {
           const upper = wd.toUpperCase();
-          ctx.fillStyle = wi === relActive ? '#fde047' : '#ffffff';
+          const isKw = kwHelper ? kwHelper(wd, activeTxt, sc.keywords) : false;
+          ctx.fillStyle = isKw ? '#FFD60A' : (wi === relActive ? '#38BDF8' : '#ffffff');
           ctx.strokeText(upper, xCur, cy);
           ctx.fillText(upper, xCur, cy);
           xCur += widths[wi] + spaceW;
@@ -8560,7 +9173,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     }
     ctx.save();
     ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
 
     const maxW = cw * 0.84;
@@ -8580,7 +9193,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
     const padX = fontSize * 0.55, padY = fontSize * 0.30;
     const rx = (cw - mw) / 2 - padX, ry = cy - bh / 2 - padY, rw = mw + padX * 2, rh = bh + padY * 2;
-    ctx.fillStyle = 'rgba(9, 11, 16, 0.76)';
+    ctx.fillStyle = 'rgba(9, 11, 16, 0.78)';
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fontSize * 0.32);
     else ctx.rect(rx, ry, rw, rh);
@@ -8588,11 +9201,19 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
     ctx.lineWidth = Math.max(3, fontSize * 0.11);
     ctx.strokeStyle = '#000000';
-    ctx.fillStyle = isBig ? '#fde047' : '#ffffff';
+    const spaceW = ctx.measureText(' ').width;
     capped.forEach((ln, idx) => {
       const y = (cy - bh / 2) + (idx + 0.5) * lh;
-      ctx.strokeText(ln, cw / 2, y);
-      ctx.fillText(ln, cw / 2, y);
+      const lWords = ln.split(/\s+/).filter(Boolean);
+      const lTotal = lWords.reduce((s, w, wi) => s + ctx.measureText(w).width + (wi ? spaceW : 0), 0);
+      let xCur = (cw - lTotal) / 2;
+      lWords.forEach((wd) => {
+        const isKw = !isBig && kwHelper ? kwHelper(wd, activeTxt, sc.keywords) : false;
+        ctx.fillStyle = isBig || isKw ? '#FFD60A' : '#ffffff';
+        ctx.strokeText(wd, xCur, y);
+        ctx.fillText(wd, xCur, y);
+        xCur += ctx.measureText(wd).width + spaceW;
+      });
     });
     ctx.restore();
   }
@@ -8822,6 +9443,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const sc = state.scenes.find((x) => x.id === row.dataset.sid);
       if (sc) openSceneEditor(sc);
     }));
+    refreshMobileQcPill();
   }
 
   /* ---- AI Agent Chat ---- */
@@ -9295,7 +9917,26 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     $('inputScript').addEventListener('input', (e) => { state.scriptText = e.target.value; });
     $('inputProjectName').addEventListener('change', (e) => { state.projectName = e.target.value.trim() || 'EditorLo_Mobile'; savePrefs(); });
     $('selectCaptionMode').addEventListener('change', (e) => { state.captionMode = e.target.value; savePrefs(); drawCurrentFrame(); });
-    $('selectSfxMode').addEventListener('change', (e) => { state.sfxMode = e.target.value; state.enableSfx = state.sfxMode !== 'none'; savePrefs(); refreshExportFeatureTags(); });
+    if ($('chkKeyLayout')) {
+      $('chkKeyLayout').addEventListener('change', (e) => {
+        state.keyLayout = e.target.checked;
+        if ($('wrapMainKey')) $('wrapMainKey').style.display = state.keyLayout ? 'block' : 'none';
+        savePrefs(); drawCurrentFrame();
+      });
+    }
+    if ($('inputMainKey')) {
+      $('inputMainKey').addEventListener('input', (e) => { state.mainKey = e.target.value; savePrefs(); drawCurrentFrame(); });
+    }
+    $('selectSfxMode').addEventListener('change', (e) => {
+      state.sfxMode = e.target.value;
+      state.enableSfx = state.sfxMode !== 'none';
+      syncSfxCreateLabel();
+      savePrefs();
+      refreshExportFeatureTags();
+    });
+    if ($('btnPickSfxCreate')) {
+      $('btnPickSfxCreate').addEventListener('click', () => $('fileAudioSfx').click());
+    }
     $('chkAutoCutSilence').addEventListener('change', (e) => { state.autoCutSilence = e.target.checked; savePrefs(); });
     $('chkVoiceClean').addEventListener('change', (e) => { state.voiceClean = e.target.checked; savePrefs(); });
     $('chkMuteOriginal').addEventListener('change', (e) => {
@@ -9321,7 +9962,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     $('btnRunAutoEdit').addEventListener('click', runAutoEdit);
     $('btnOpenExternalAi').addEventListener('click', () => openSheet('sheetExternalAi'));
 
-    // Tab 2: Preview, Edit, Audio Sheet & Export
+    // Tab 2: Preview, Edit, Audio Sheet, Auto-QC & Export
     $('btnPlayPause').addEventListener('click', () => (state.isPlaying ? stopPlayback() : startPlayback()));
     $('btnMutePreview').addEventListener('click', () => {
       state.mutedPreview = !state.mutedPreview;
@@ -9335,14 +9976,46 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     $('btnOpenColorSheet').addEventListener('click', () => openSheet('sheetColor'));
     $('btnOpenAudioSheet').addEventListener('click', () => { syncBgmLabels(); openSheet('sheetAudio'); });
     $('btnToggleSafeZone').addEventListener('click', () => { state.safeZone916 = !state.safeZone916; syncControlsFromState(); drawCurrentFrame(); savePrefs(); });
+    if ($('btnMobileQc')) {
+      $('btnMobileQc').addEventListener('click', () => {
+        const bar = $('mobileQcBar');
+        if (!bar || !EditorLo.EditorialQC) return;
+        const open = bar.style.display === 'flex';
+        bar.style.display = open ? 'none' : 'flex';
+        if (!open) {
+          const qc = EditorLo.EditorialQC.runMobileTimelineQc(state.scenes, state.media, state);
+          renderMobileQcBar(qc);
+        }
+      });
+    }
+    if ($('btnMobileQcFix')) {
+      $('btnMobileQcFix').addEventListener('click', () => {
+        if (!EditorLo.EditorialQC || !state.scenes.length) return;
+        pushUndo('Trước sửa nhanh Auto-QC');
+        const res = EditorLo.EditorialQC.autoFixMobileQc(state.scenes, state.media, state);
+        state.scenes = res.scenes; state.playhead = 0;
+        renderSceneList(); syncVideoSourceAndDraw(true);
+        if (res.qc) renderMobileQcBar(res.qc);
+        toast(res.summary || 'Đã sửa nhanh các lỗi QC!');
+      });
+    }
     $('btnTidyTimeline').addEventListener('click', () => {
       if (!EditorLo.SmartWorkflow) return;
       pushUndo('Trước khi dọn gọn');
       const r = EditorLo.SmartWorkflow.tidyMobileScenes(state);
       if (!r.ok) return toast(r.error);
-      state.scenes = r.scenes; state.playhead = 0;
+      let nextScenes = r.scenes;
+      let extra = '';
+      if (EditorLo.EditorialQC) {
+        const dw = EditorLo.EditorialQC.applyDeadWeightTrimToScenes(nextScenes);
+        nextScenes = dw.scenes;
+        if (dw.removedScenes || dw.cleanedCaptions) {
+          extra = ` · Lọc mỡ thừa: -${dw.removedScenes} cảnh, sửa ${dw.cleanedCaptions} câu`;
+        }
+      }
+      state.scenes = nextScenes; state.playhead = 0;
       renderSceneList(); syncVideoSourceAndDraw(true);
-      toast(r.summary);
+      toast(r.summary + extra);
     });
     $('btnUndoEdit').addEventListener('click', () => {
       if (!state.undoStack.length) return;
@@ -9445,7 +10118,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const added = await EditorLo.AudioEngine.importPersonalSfxFiles(fs);
       state.personalSfx = state.personalSfx.concat(added);
       $('lblAudioSfxStatus').textContent = `Kho SFX cá nhân: ${state.personalSfx.length} mẫu sẵn sàng (đã đo đỉnh peak).`;
-      toast(`Đã nhập +${added.length} mẫu SFX cá nhân!`);
+      syncSfxCreateLabel();
+      toast(`Đã nạp +${added.length} mẫu SFX vào tài nguyên dựng!`);
       e.target.value = '';
     });
     $('btnAudioExportSfx').addEventListener('click', async () => {

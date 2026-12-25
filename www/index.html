@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Editor Lỏ v3.5 Mobile</title>
+  <title>Editor Lỏ v3.6 Mobile</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
         <img src="./icons/icon-192.png" alt="EL" />
         <div class="brand-stack">
           <span class="brand-title">Editor Lỏ</span>
-          <span class="brand-sub"><span class="ver-pill">v3.5</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
+          <span class="brand-sub"><span class="ver-pill">v3.6</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
         </div>
       </div>
       <div class="topbar-actions">
@@ -102,6 +102,20 @@
             </div>
           </div>
 
+          <div class="ios-row">
+            <div class="ios-row-l">
+              <div class="ios-row-title">Tài nguyên SFX</div>
+              <div class="ios-row-sub" id="lblSfxNameCreate">Tự động canh đỉnh · 0 mẫu riêng</div>
+            </div>
+            <div class="row">
+              <select id="selectSfxMode" style="width:auto;padding:5px 8px;font-size:12px;">
+                <option value="auto">Tự động</option>
+                <option value="none">Tắt</option>
+              </select>
+              <button class="btn btn-sm" id="btnPickSfxCreate">+ SFX</button>
+            </div>
+          </div>
+
           <label class="ios-row" style="cursor:pointer;">
             <div class="ios-row-l">
               <div class="ios-row-title">Cắt khớp nhịp trống</div>
@@ -139,32 +153,29 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div class="adv-inner">
-            <div>
-              <div class="sub-text" style="margin-bottom:4px;">Tên dự án</div>
-              <input class="inp" id="inputProjectName" value="EditorLo_Mobile" />
-            </div>
             <div class="row">
+              <div style="flex:1;">
+                <div class="sub-text" style="margin-bottom:4px;">Tên dự án</div>
+                <input class="inp" id="inputProjectName" value="EditorLo_Mobile" />
+              </div>
               <div style="flex:1;">
                 <div class="sub-text" style="margin-bottom:4px;">Kiểu phụ đề</div>
                 <select id="selectCaptionMode">
-                  <option value="karaoke_word">Karaoke từng từ</option>
-                  <option value="2word_upper" selected>2 từ IN HOA</option>
+                  <option value="karaoke_word" selected>Karaoke + Từ khóa</option>
+                  <option value="2word_upper">2 từ IN HOA</option>
                   <option value="sentence">Câu ngắn</option>
                   <option value="none">Tắt chữ</option>
                 </select>
               </div>
-              <div style="flex:1;">
-                <div class="sub-text" style="margin-bottom:4px;">Hiệu ứng SFX</div>
-                <select id="selectSfxMode">
-                  <option value="auto">Tự động Peak</option>
-                  <option value="none">Tắt SFX</option>
-                </select>
-              </div>
+            </div>
+            <label class="check-row"><input type="checkbox" id="chkKeyLayout" /><span>Key Layout (Tiêu đề trên + Ý phụ dưới)</span></label>
+            <div id="wrapMainKey" style="display:none;">
+              <input class="inp" id="inputMainKey" placeholder="Tiêu đề chính dải trên (để trống = AI tự đặt)..." />
             </div>
             <label class="check-row"><input type="checkbox" id="chkEnableBgm" /><span>Nhạc nền dịu tự động (không cần file)</span></label>
-            <label class="check-row"><input type="checkbox" id="chkSendAudioToAi" checked /><span>AI nghe thoại thật (cắt nói vấp)</span></label>
+            <label class="check-row"><input type="checkbox" id="chkSendAudioToAi" checked /><span>AI nghe thoại &amp; lọc mỡ thừa tiếng Việt</span></label>
             <label class="check-row"><input type="checkbox" id="chkAutoCutSilence" checked /><span>Cắt khoảng lặng kèm đệm hơi</span></label>
-            <label class="check-row"><input type="checkbox" id="chkVoiceClean" checked /><span>Lọc ồn &amp; chuẩn âm -14 LUFS</span></label>
+            <label class="check-row"><input type="checkbox" id="chkVoiceClean" checked /><span>Lọc Giọng Studio 5 bước (-14 LUFS)</span></label>
             <label class="check-row"><input type="checkbox" id="chkJudge2Pass" /><span>Soi chéo Judge Vòng 2</span></label>
             <div>
               <div class="sub-text" style="margin-bottom:4px;">Học nhịp từ video mẫu (YouTube)</div>
@@ -214,6 +225,7 @@
             <div style="display:flex;align-items:center;gap:6px;">
               <span style="font-size:12.5px;font-weight:700;letter-spacing:-0.015em;">Timeline</span>
               <span class="sub-text" id="lblSceneStats" style="font-size:11px;">(0 cảnh)</span>
+              <button class="btn btn-sm" id="btnMobileQc" style="display:none;padding:2px 7px;font-size:10.5px;border-radius:99px;" title="Kiểm định Auto-QC trước khi xuất">QC 100</button>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <button class="btn btn-sm btn-ghost" id="btnUndoEdit" style="display:none;padding:3px 7px;font-size:11px;">↩ Hoàn tác</button>
@@ -227,6 +239,14 @@
           <div class="ai-receipt" id="aiReceiptBar">
             <span class="ai-receipt-dot"></span>
             <span id="aiReceiptText">AI đã dựng xong</span>
+          </div>
+
+          <div id="mobileQcBar" style="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--border);font-size:11px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span id="mobileQcSummary" style="font-weight:650;color:var(--ink);">Auto-QC</span>
+              <button class="btn btn-sm btn-primary" id="btnMobileQcFix" style="display:none;padding:3px 9px;font-size:10.5px;">Sửa nhanh</button>
+            </div>
+            <div id="mobileQcList" style="display:flex;flex-direction:column;gap:3px;color:var(--muted);"></div>
           </div>
 
           <div class="filmstrip-wrap" id="sceneFilmstrip"></div>
@@ -552,6 +572,7 @@
   <script src="./webcodecs-exporter.js"></script>
   <script src="./mobile-exporter.js"></script>
   <script src="./native-bridge.js"></script>
+  <script src="./editorial-qc.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

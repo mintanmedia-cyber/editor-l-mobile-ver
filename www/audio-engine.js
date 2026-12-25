@@ -562,10 +562,48 @@
     };
   }
 
+  /* ---- v3.6: Broadcast 5-Step Voice Polish WebAudio Chain ----
+   * 1. Highpass 80Hz (remove wind/AC rumble)
+   * 2. Warmth EQ (+1.5dB @ 180Hz)
+   * 3. Presence EQ (+2.0dB @ 3.2kHz)
+   * 4. Gentle de-harsh lowpass (14.5kHz)
+   * 5. Smooth vocal compressor (-20dB, ratio 2.5, attack 10ms, release 120ms)
+   */
+  function applyBroadcastVoiceChain(ctx, sourceNode, destNode) {
+    if (!ctx || !sourceNode || !destNode) return sourceNode;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 80; hp.Q.value = 0.7;
+
+    const warm = ctx.createBiquadFilter();
+    warm.type = 'peaking'; warm.frequency.value = 180; warm.Q.value = 1.2; warm.gain.value = 1.5;
+
+    const pres = ctx.createBiquadFilter();
+    pres.type = 'peaking'; pres.frequency.value = 3200; pres.Q.value = 1.4; pres.gain.value = 2.0;
+
+    const deharsh = ctx.createBiquadFilter();
+    deharsh.type = 'lowpass'; deharsh.frequency.value = 14500; deharsh.Q.value = 0.7;
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 2.5;
+    comp.attack.value = 0.01; comp.release.value = 0.12;
+
+    const makeup = ctx.createGain();
+    makeup.gain.value = 1.12; // ~+1dB broadcast makeup
+
+    sourceNode.connect(hp);
+    hp.connect(warm);
+    warm.connect(pres);
+    pres.connect(deharsh);
+    deharsh.connect(comp);
+    comp.connect(makeup);
+    makeup.connect(destNode);
+    return makeup;
+  }
+
   EditorLo.AudioEngine = {
     SFX_CATALOG, ensureAudioContext, applyEdgeFades30ms, encodeWavPCM16,
     analyzeMediaAudio, synthesizeSfxSamples, previewSfx, synthesizeFlowBgm,
     measurePeakSec, importPersonalSfxFiles, resolveMobileSfxSample, mixMobileSfxStemWav,
-    extractSpeechAudioForGemini, buildMasterBgmSfxWav
+    extractSpeechAudioForGemini, buildMasterBgmSfxWav, applyBroadcastVoiceChain
   };
 })(window);
