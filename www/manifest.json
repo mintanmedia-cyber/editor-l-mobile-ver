@@ -1,7 +1,7 @@
 {
-  "name": "Editor Lỏ v3.2.0.1 — Mobile Studio",
+  "name": "Editor Lỏ v3.3.0 - Mobile Studio",
   "short_name": "Editor Lỏ",
-  "description": "Editor Lỏ Mobile (Android/iOS/PWA): CAedit v2.2 Real Schema + video-use 6 Hard Rules + Gemini 4 / 3.8 Flash",
+  "description": "Editor Lỏ Mobile v3.3 (Android/iOS/PWA): 2-Pass Gemini Director, 360p Video Proxy, Multi-Track Media3 1080p & CapCut Mobile Export",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0d0f14",

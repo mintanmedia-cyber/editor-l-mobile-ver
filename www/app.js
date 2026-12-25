@@ -513,7 +513,7 @@
     $('btnUndoEdit').style.display = 'inline-flex';
   }
 
-  /* ---- MAIN AUTO-EDIT PIPELINE v3.2 (Hardware Anti-Shake + Multimodal Speech Hearing + Auto Beat-Cut!) ---- */
+  /* ---- MAIN AUTO-EDIT PIPELINE v3.3 (Native Hardware Audio + Multi-Sheet/360p Video Proxy + 2-Pass Director!) ---- */
   async function runAutoEdit() {
     const valid = state.media.filter((m) => m.playable !== false && !m.excluded);
     if (!valid.length) { toast('Hãy chọn ít nhất 1 video hoặc ảnh trước!'); return; }
@@ -522,10 +522,37 @@
     $('btnRunAutoEdit').disabled = true;
 
     try {
-      // 1. Hardware Anti-Shake + Adaptive VAD
-      showBuildProgress('1/4 · Phân tích giọng nói & quét độ mượt phần cứng...', 14);
+      // 1. Hardware Audio Decode (HEVC/HDR/4K safe) + Adaptive VAD
+      showBuildProgress('1/4 · Phân tích giọng nói & quét độ mượt phần cứng...', 12);
       const speechMap = {};
+      let nativeSpeechAudioObj = null;
+      const hasNative = Boolean(EditorLo.NativeBridge && EditorLo.NativeBridge.hasNativeMedia3());
+      const validNativeVids = valid.filter((m) => m.nativePath && m.type === 'video');
+
+      if (hasNative && validNativeVids.length && !state.muteOriginalAudio && typeof EditorLo.NativeBridge.extractSpeechAudioNative === 'function') {
+        try {
+          showBuildProgress('1/4 · Giải mã âm thoại phần cứng (HEVC/HDR/4K) & dò VAD...', 16);
+          const natAud = await EditorLo.NativeBridge.extractSpeechAudioNative(validNativeVids, 90);
+          if (natAud && natAud.ok) {
+            if (natAud.speechMap) {
+              Object.keys(natAud.speechMap).forEach((id) => {
+                speechMap[id] = natAud.speechMap[id];
+              });
+            }
+            if (natAud.base64 && natAud.base64.length > 200) {
+              nativeSpeechAudioObj = {
+                base64: natAud.base64,
+                mimeType: natAud.mimeType || 'audio/wav',
+                durationSec: natAud.durationSec || 0,
+                audioMapText: natAud.audioMapText || ''
+              };
+            }
+          }
+        } catch (_) {}
+      }
+
       for (const m of valid) {
+        if (speechMap[m.id]) continue;
         speechMap[m.id] = (!state.muteOriginalAudio && state.autoCutSilence && m.type === 'video')
           ? await EditorLo.AudioEngine.analyzeMediaAudio(m)
           : { keepRanges: [{ start: 0, end: m.duration || 4 }], silenceRanges: [], peaks: [], totalSec: m.duration || 4, savedSec: 0, hasSpeech: false };
@@ -534,7 +561,7 @@
 
       if (EditorLo.BRollAnalyzer) {
         await EditorLo.BRollAnalyzer.analyzeAllClips(valid, (i, tot, nm) => {
-          showBuildProgress(`1/4 · Quét rung giật phần cứng (${i}/${tot}): ${nm}`, 16 + Math.round((i / tot) * 20));
+          showBuildProgress(`1/4 · Quét rung giật phần cứng (${i}/${tot}): ${nm}`, 18 + Math.round((i / tot) * 18));
         });
         renderMediaStrip();
       }
@@ -565,48 +592,83 @@
         }
       }
 
-      // 2. Gemini Multimodal Director (Vision Contact Sheet + REAL 12kHz Speech Audio Hearing!)
+      // 2. Gemini Multimodal Director v3.3 (Pass 1 Source Logger -> Pass 2 360p Video Proxy / Multi-Sheet + Audio -> Visual Judge V2!)
       const useGemini = state.geminiApiKey.trim().length > 10;
       let builtByAi = false;
       let usedModelName = '';
       if (useGemini && EditorLo.DirectorEngine) {
+        let videoProxyObj = null;
+        const apiKeyTrim = state.geminiApiKey.trim();
         try {
           // Ensure we have real live models fetched at least once
           if (!state.fetchedModelIds || !state.fetchedModelIds.length) {
-            await autoFetchLiveModels(state.geminiApiKey, true);
+            await autoFetchLiveModels(apiKeyTrim, true);
           }
-          showBuildProgress(`2/4 · Tạo Contact Sheet & trích âm thoại cho ${state.geminiModel}...`, 46);
+          showBuildProgress(`2/4 · Tạo Contact Sheet đa tờ cho ${state.geminiModel}...`, 44);
           const cleanClips = valid.filter((m) => m.pinned || !(m._brollQuality && m._brollQuality.rejected));
           const aiPool = cleanClips.length ? cleanClips : valid;
 
-          let sheetUrl = '';
+          let sheetUrls = [];
           const nativeVids = aiPool.filter((m) => m.nativePath && m.type === 'video');
-          if (EditorLo.NativeBridge && EditorLo.NativeBridge.hasNativeMedia3() && nativeVids.length) {
-            sheetUrl = await EditorLo.NativeBridge.buildNativeContactSheet(nativeVids);
+          if (hasNative && nativeVids.length && typeof EditorLo.NativeBridge.buildNativeContactSheets === 'function') {
+            sheetUrls = await EditorLo.NativeBridge.buildNativeContactSheets(nativeVids);
+          } else if (hasNative && nativeVids.length) {
+            const single = await EditorLo.NativeBridge.buildNativeContactSheet(nativeVids);
+            if (single) sheetUrls = [single];
           }
-          if (!sheetUrl) sheetUrl = await EditorLo.DirectorEngine.generateContactSheetDataUrl(aiPool);
+          if (!sheetUrls.length) {
+            if (typeof EditorLo.DirectorEngine.generateContactSheets === 'function') {
+              sheetUrls = await EditorLo.DirectorEngine.generateContactSheets(aiPool);
+            } else {
+              const s = await EditorLo.DirectorEngine.generateContactSheetDataUrl(aiPool);
+              if (s) sheetUrls = [s];
+            }
+          }
+          state._lastContactSheets = sheetUrls.slice();
 
           // Extract compact 12kHz speech audio so Gemini HEARS Vietnamese speech!
-          let speechAudioObj = null;
-          if (!state.muteOriginalAudio && state.sendAudioToAi !== false && EditorLo.AudioEngine && typeof EditorLo.AudioEngine.extractSpeechAudioForGemini === 'function') {
-            showBuildProgress('2/4 · Đang nén nhẹ âm thoại (12kHz) để Gemini nghe trực tiếp...', 54);
+          let speechAudioObj = nativeSpeechAudioObj;
+          if (!speechAudioObj && !state.muteOriginalAudio && state.sendAudioToAi !== false && EditorLo.AudioEngine && typeof EditorLo.AudioEngine.extractSpeechAudioForGemini === 'function') {
+            showBuildProgress('2/4 · Đang nén nhẹ âm thoại (12kHz) để Gemini nghe trực tiếp...', 50);
             speechAudioObj = await EditorLo.AudioEngine.extractSpeechAudioForGemini(aiPool, speechMap, 75);
           }
 
+          // Phase 2: On Android APK, build compact 360p H.264 Proxy MP4 & upload to Gemini File API so AI watches REAL motion!
+          if (hasNative && nativeVids.length && typeof EditorLo.NativeBridge.buildAndUploadVideoProxyNative === 'function') {
+            try {
+              showBuildProgress('2/4 · Đang nén Proxy 360p & nạp Video cho Gemini xem chuyển động thật...', 56);
+              videoProxyObj = await EditorLo.NativeBridge.buildAndUploadVideoProxyNative(nativeVids, apiKeyTrim, {
+                maxTotalSec: 75,
+                maxPerClipSec: 15,
+                isPortrait: state.aspect !== '16:9'
+              });
+            } catch (_) {
+              videoProxyObj = null;
+            }
+          }
+
           const gemRes = await EditorLo.DirectorEngine.callGeminiDirectorApi(
-            state, state.geminiApiKey.trim(), state.geminiModel, sheetUrl,
-            (mName, sec) => showBuildProgress(`2/4 · ${mName} đang nghe & dựng Blueprint... (${sec}s)`, 66),
-            speechAudioObj
+            state, apiKeyTrim, state.geminiModel, sheetUrls,
+            (mName, sec, phaseLabel) => showBuildProgress(
+              phaseLabel ? `2/4 · ${phaseLabel} (${sec}s)` : `2/4 · ${mName} đang dựng Blueprint... (${sec}s)`,
+              66
+            ),
+            speechAudioObj,
+            videoProxyObj
           );
           const rawJson = typeof gemRes === 'string' ? gemRes : gemRes.rawJson;
           usedModelName = typeof gemRes === 'object' && gemRes.usedModel ? gemRes.usedModel : state.geminiModel;
           if (usedModelName) { state.geminiModel = usedModelName; savePrefs(); }
 
-          showBuildProgress('3/4 · Phối B-Roll, canh nhịp & dọn gọn Timeline...', 84);
+          showBuildProgress('3/4 · Phối B-Roll, khớp thoại đa câu & kiểm lỗi QC...', 84);
           applyJsonPlan(rawJson);
           builtByAi = true;
         } catch (err) {
           toast(`Gemini lỗi (${err.message.slice(0, 65)}) — chuyển dựng Offline Thông minh.`, 3500);
+        } finally {
+          if (videoProxyObj && videoProxyObj.fileName && EditorLo.NativeBridge && typeof EditorLo.NativeBridge.deleteGeminiFileNative === 'function') {
+            EditorLo.NativeBridge.deleteGeminiFileNative(videoProxyObj.fileName, apiKeyTrim).catch(() => {});
+          }
         }
       }
 
@@ -677,12 +739,32 @@
   }
 
   function drawSubtitleOverlay(ctx, cw, ch, sc, currentT) {
-    if (!sc || !sc.subtitle || !sc.subtitle.trim() || state.captionMode === 'none') return;
+    if (!sc || state.captionMode === 'none') return;
+    let activeTxt = sc.subtitle ? String(sc.subtitle).trim() : '';
+    let activeRole = sc.textRole || 'emphasis_caption';
+    let cueStart = Number(sc.start) || 0;
+    let cueDur = Math.max(0.2, Number(sc.duration) || 1);
+
+    if (Array.isArray(sc.subtitles) && sc.subtitles.length > 0) {
+      const relMs = Math.max(0, (currentT - (Number(sc.start) || 0)) * 1000);
+      const hitCue = sc.subtitles.find((c) => relMs >= Number(c.startMs || 0) && relMs < Number(c.endMs || 0));
+      if (hitCue && hitCue.text && String(hitCue.text).trim()) {
+        activeTxt = String(hitCue.text).trim();
+        activeRole = hitCue.role || activeRole;
+        cueStart = (Number(sc.start) || 0) + (Number(hitCue.startMs || 0) / 1000);
+        cueDur = Math.max(0.2, (Number(hitCue.endMs || 0) - Number(hitCue.startMs || 0)) / 1000);
+      } else if (sc.subtitles.length > 1) {
+        // Gap between timed cues: stay clean instead of freezing stale sentence
+        return;
+      }
+    }
+    if (!activeTxt) return;
+
     const isPort = cw < ch;
-    const isBig = ['hook_title', 'chapter_title', 'price_highlight'].includes(sc.textRole);
-    let txt = sc.subtitle.trim();
+    const isBig = ['hook_title', 'chapter_title', 'price_highlight'].includes(activeRole);
+    let txt = activeTxt;
     if (state.captionMode === '2word_upper' && !isBig && EditorLo.DirectorEngine) {
-      const chunks = EditorLo.DirectorEngine.chunkCaption2Words(txt, sc.start, sc.duration);
+      const chunks = EditorLo.DirectorEngine.chunkCaption2Words(txt, cueStart, cueDur);
       const hit = chunks.find((ck) => currentT >= ck.start && currentT < ck.end) || chunks[0];
       if (hit) txt = hit.text;
     }
@@ -998,15 +1080,20 @@
             color: colorParams,
             scenes: state.scenes.map((sc) => {
               const m = mMap.get(sc.mediaId);
+              const am = (sc.audioMediaId && mMap.get(sc.audioMediaId)) || m;
               return {
                 nativePath: m.nativePath,
                 type: m.type,
                 sourceStart: Number(sc.sourceStart) || 0,
                 duration: Number(sc.duration) || 2.0,
                 mediaDuration: Number(m.duration) || 10.0,
+                audioNativePath: am && am.nativePath ? am.nativePath : m.nativePath,
+                audioSourceStart: Number(sc.audioSourceStart != null ? sc.audioSourceStart : sc.sourceStart) || 0,
+                audioMediaDuration: Number(am && am.duration ? am.duration : m.duration) || 10.0,
                 zoom: Number(sc.zoom) || 1.0,
                 mute: Boolean(state.muteOriginalAudio || sc.mute),
                 subtitle: sc.subtitle || '',
+                subtitles: Array.isArray(sc.subtitles) ? sc.subtitles : [],
                 textRole: sc.textRole || 'emphasis_caption'
               };
             })
@@ -1442,8 +1529,18 @@
       const sc = state.scenes.find((x) => x.id === state.editingSceneId);
       if (!sc) return closeAllSheets();
       pushUndo('Sửa cảnh thủ công');
-      sc.subtitle = $('inpScSub').value.trim();
+      const prevSub = String(sc.subtitle || '').trim();
+      const nextSub = $('inpScSub').value.trim();
+      sc.subtitle = nextSub;
       sc.duration = Math.max(0.4, Number($('inpScDur').value) || sc.duration);
+      const durMs = Math.round(sc.duration * 1000);
+      if (nextSub !== prevSub) {
+        sc.subtitles = nextSub ? [{ startMs: 0, endMs: durMs, text: nextSub, role: sc.textRole || 'emphasis_caption' }] : [];
+      } else if (Array.isArray(sc.subtitles) && sc.subtitles.length) {
+        sc.subtitles = sc.subtitles
+          .map((c) => ({ ...c, startMs: Math.min(durMs - 100, Math.max(0, Number(c.startMs) || 0)), endMs: Math.min(durMs, Math.max(100, Number(c.endMs) || durMs)) }))
+          .filter((c) => c.endMs > c.startMs + 80);
+      }
       sc.sourceStart = Math.max(0, Number($('inpScSrc').value) || 0);
       sc.zoom = Number((Number($('rngScZoom').value || 100) / 100).toFixed(2));
       sc.sfx = $('selScSfx').value;

@@ -126,12 +126,14 @@
     };
   }
 
-  function buildJudge2PassPrompt(rawDraftJson, mode) {
+  function buildJudge2PassPrompt(rawDraftJson, mode, sourceLogBlock = '') {
+    const ctxBlock = sourceLogBlock ? ('NGỮ CẢNH BÓC THOẠI & CẢNH QUAY GỐC (TẦNG 1):\n' + String(sourceLogBlock) + '\n') : '';
     return (
-      `Bạn là HỘI ĐỒNG KIỂM DUYỆT BIÊN TẬP (Vòng 2 — Soi chéo A-Roll / B-Roll / Nhịp cắt) cho CapCut (chế độ ${mode || 'review'}).\n` +
-      'Rà soát bản nháp JSON dưới đây rồi trả về DUY NHẤT 1 JSON ĐÃ TINH CHỈNH (giữ đúng cấu trúc gốc, không bịa tên file mới):\n' +
-      '1) A-Roll Judge: Không che mặt người nói ở 3s mở đầu (Hook) hay đoạn nhấn mạnh; giữ khoảng thở tự nhiên (~0.2s) & dư âm cuối câu.\n' +
-      '2) B-Roll Judge: Bỏ B-Roll lặp góc liền nhau, loại đoạn cắt lỗi <0.5s, đảm bảo B-Roll khớp ý lời thoại.\n' +
+      `Bạn là HỘI ĐỒNG KIỂM DUYỆT BIÊN TẬP (Vòng 2 - Soi chéo A-Roll / B-Roll / Nhịp cắt) cho CapCut (chế độ ${mode || 'review'}).\n` +
+      ctxBlock +
+      'Rà soát bản nháp JSON dưới đây (đối chiếu với ảnh Contact Sheet & ngữ cảnh thoại/cảnh quay) rồi trả về DUY NHẤT 1 JSON ĐÃ TINH CHỈNH (giữ đúng cấu trúc gốc, không bịa tên file mới):\n' +
+      '1) A-Roll Judge: Không che mặt người nói ở 3s mở đầu (Hook) hay đoạn nhấn mạnh; bỏ câu nói vấp; giữ khoảng thở tự nhiên (~0.2s) & dư âm cuối câu.\n' +
+      '2) B-Roll Judge: Bỏ B-Roll lặp góc liền nhau, loại đoạn cắt lỗi <0.5s, đảm bảo B-Roll khớp đúng ý lời thoại tại mốc đó.\n' +
       '3) Chữ & Nhịp Judge: Không để chữ trùng lặp/rỗng hay đè nhau; thêm trường "judge_notes": ["..."] ngắn gọn bằng tiếng Việt.\n\n' +
       'BẢN NHÁP JSON:\n' + String(rawDraftJson || '')
     );

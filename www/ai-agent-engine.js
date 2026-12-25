@@ -55,19 +55,23 @@
     }).join('\n');
 
     const currentTl = serializeTimelineForAgent(state);
-    const prompt = `BẠN LÀ AI AGENT BIÊN TẬP VIDEO CHỦ ĐỘNG (Editor Lỏ v3.0 Mobile).
+    const sourceLogBlock = (state._lastSourceLog && EditorLo.DirectorEngine && typeof EditorLo.DirectorEngine.formatSourceLogForPrompt === 'function')
+      ? EditorLo.DirectorEngine.formatSourceLogForPrompt(state._lastSourceLog)
+      : '';
+    const prompt = `BẠN LÀ AI AGENT BIÊN TẬP VIDEO CHỦ ĐỘNG (Editor Lỏ v3.3 Mobile - CÓ MẮT XEM HÌNH & TAI ĐỌC THOẠI).
 Người dùng vừa ra lệnh chỉnh sửa trực tiếp timeline hiện tại:
 "${userInstruction}"
 
 KHO MEDIA HỢP LỆ TRÊN MÁY:
 ${mediaCatalog}
 
-TIMELINE HIỆN TẠI (${currentTl.scenes.length} cảnh):
+${sourceLogBlock}TIMELINE HIỆN TẠI (${currentTl.scenes.length} cảnh):
 ${JSON.stringify(currentTl, null, 2)}
 
 NHIỆM VỤ:
-- Thực hiện chính xác yêu cầu chỉnh sửa của người dùng (cắt ngắn/rút gọn, xóa cảnh, đổi thứ tự, chèn B-Roll từ kho media hợp lệ, viết lại phụ đề tiếng Việt bắt mắt hơn, đổi nhịp nhanh/chậm, đổi SFX hoặc khung hình).
-- Giữ đúng tên file trong KHO MEDIA HỢP LỆ, không để source_start + duration vượt quá thời lượng file gốc, không tạo cảnh lỗi <0.4s.
+- Quan sát ảnh Contact Sheet đính kèm + Bản Bóc Thoại & Nhật ký cảnh quay để thực hiện CHÍNH XÁC yêu cầu chỉnh sửa của người dùng (cắt ngắn/rút gọn, xóa cảnh, đổi thứ tự, chèn B-Roll khớp đúng hình ảnh, cắt câu nói vấp, viết lại phụ đề tiếng Việt bắt mắt hơn, đổi nhịp nhanh/chậm, đổi SFX hoặc khung hình).
+- Nếu phủ B-Roll lên lời thoại A-Roll, GIỮ NGUYÊN "audio_media_name" và "audio_source_start" để không làm đứt tiếng người nói!
+- Giữ đúng tên file trong KHO MEDIA HỢP LỆ, không để source_start + duration vượt quá thời lượng file gốc, không tạo cảnh lỗi <0.45s.
 - Trả về DUY NHẤT 1 KHỐI JSON hợp lệ gồm:
 {
   "agent_reply": "Giải thích ngắn gọn bằng tiếng Việt (1-3 câu) những gì bạn vừa chỉnh sửa trên timeline",
@@ -79,6 +83,8 @@ NHIỆM VỤ:
       "source_start": 0.5,
       "duration": 2.4,
       "track": "a_roll",
+      "audio_media_name": "ten_clip_thoai_neu_phu_broll.mp4",
+      "audio_source_start": 2.0,
       "subtitle": "Câu chữ tiếng Việt ngắn gọn",
       "text_role": "hook_title",
       "sfx": "whoosh",
@@ -88,6 +94,19 @@ NHIỆM VỤ:
   ]
 }`;
 
+    const parts = [];
+    const sheets = Array.isArray(state._lastContactSheets) ? state._lastContactSheets : [];
+    sheets.slice(0, 2).forEach((sUrl, idx) => {
+      if (!sUrl || !sUrl.startsWith('data:image/')) return;
+      const [meta, b64] = sUrl.split(',');
+      const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+      if (b64) {
+        parts.push({ text: `[CONTACT SHEET #${idx + 1}]: Quan sát hình ảnh thực tế trong từng clip.` });
+        parts.push({ inline_data: { mime_type: mime, data: b64 } });
+      }
+    });
+    parts.push({ text: prompt });
+
     const primary = EditorLo.DirectorEngine.migrateDeprecatedModel(state.geminiModel || EditorLo.DirectorEngine.DEFAULT_GEMINI_MODEL);
     const fetched = Array.isArray(state.fetchedModelIds) ? state.fetchedModelIds.slice(0, 3) : [];
     const models = [primary, ...fetched, 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
@@ -95,13 +114,13 @@ NHIỆM VỤ:
 
     for (let i = 0; i < models.length; i++) {
       const model = models[i];
-      onStatus(`AI Agent (${model}) đang sửa timeline...`);
+      onStatus(`AI Agent (${model}) đang xem hình & sửa timeline...`);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const resp = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          contents: [{ role: 'user', parts }],
           generationConfig: { responseMimeType: 'application/json' }
         })
       });

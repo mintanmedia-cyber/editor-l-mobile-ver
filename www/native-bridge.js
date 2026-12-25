@@ -80,6 +80,46 @@
       } catch (_) { return ''; }
     },
 
+    async buildNativeContactSheets(clips) {
+      const plug = getNativePlugin();
+      if (!plug || typeof plug.buildContactSheet !== 'function') return [];
+      try {
+        const res = await plug.buildContactSheet({ clips });
+        if (res && Array.isArray(res.sheets) && res.sheets.length) return res.sheets.filter(Boolean);
+        return (res && res.dataUrl) ? [res.dataUrl] : [];
+      } catch (_) { return []; }
+    },
+
+    async extractSpeechAudioNative(clips, maxTotalSec = 90) {
+      const plug = getNativePlugin();
+      if (!plug || typeof plug.extractSpeechAudioNative !== 'function') return null;
+      try {
+        const res = await plug.extractSpeechAudioNative({ clips, maxTotalSec });
+        return (res && res.ok) ? res : null;
+      } catch (_) { return null; }
+    },
+
+    async buildAndUploadVideoProxyNative(clips, apiKey, options = {}) {
+      const plug = getNativePlugin();
+      if (!plug || typeof plug.buildAndUploadVideoProxy !== 'function') return null;
+      try {
+        const res = await plug.buildAndUploadVideoProxy({
+          clips,
+          apiKey,
+          maxTotalSec: options.maxTotalSec || 75,
+          maxPerClipSec: options.maxPerClipSec || 15,
+          isPortrait: options.isPortrait !== false
+        });
+        return (res && res.ok && res.fileUri) ? res : null;
+      } catch (_) { return null; }
+    },
+
+    async deleteGeminiFileNative(fileName, apiKey) {
+      const plug = getNativePlugin();
+      if (!plug || typeof plug.deleteGeminiFile !== 'function' || !fileName || !apiKey) return;
+      try { await plug.deleteGeminiFile({ fileName, apiKey }); } catch (_) {}
+    },
+
     async analyzeClipMotionNative(nativePath, duration, targetWinSec = 3.0) {
       const plug = getNativePlugin();
       if (!plug || typeof plug.analyzeClipMotion !== 'function') return null;

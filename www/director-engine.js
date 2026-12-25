@@ -147,26 +147,39 @@
       const rawPieces = [];
 
       if (aRollClips.length > 0) {
-        // Hybrid A-Roll + B-Roll Smart Edit: keep clean speech segments (silence removed!), interleave punchy B-Roll cutaways!
+        // v3.3 Hybrid A-Roll + B-Roll Smart Edit: keep continuous A-Roll speech, OVERLAY B-Roll visuals on top (never interrupt voice!)
         let bIdx = 0;
+        let speechShotIdx = 0;
         for (const am of aRollClips) {
           const ranges = (speechMap[am.id] && speechMap[am.id].keepRanges) || [{ start: 0, end: am.duration || 4 }];
           for (const r of ranges) {
-            const dur = Math.max(0.45, r.end - r.start);
-            // Split very long speech runs (>5.5s) slightly so we can weave in B-Roll cover shots cleanly
             let sCur = r.start;
             while (r.end - sCur >= 0.45) {
               const rem = r.end - sCur;
-              const chunk = (bRollClips.length && rem > 6.5) ? 4.2 : rem;
-              rawPieces.push({ media: am, srcStart: sCur, dur: chunk, track: 'a_roll' });
-              sCur += chunk;
-              // Weave a clean smooth B-Roll shot between speech beats (never on shot #0 hook!)
-              if (bRollClips.length && rawPieces.length >= 2 && rawPieces.length % 2 === 0) {
+              // Never cover face on shot #0 (Hook first 2.5-3.5s)
+              if (bRollClips.length && speechShotIdx > 0 && rem >= 2.2 && speechShotIdx % 2 === 1) {
+                const ovDur = Number(Math.min(rem, Math.max(1.6, Math.min(3.2, brollTarget))).toFixed(2));
                 const bm = bRollClips[bIdx % bRollClips.length];
                 bIdx++;
-                const win = pickSmartBrollWindows(bm, brollTarget, 1)[0];
-                if (win) rawPieces.push({ media: bm, srcStart: win.start, dur: win.dur, track: 'b_roll' });
+                const win = pickSmartBrollWindows(bm, ovDur, 1)[0];
+                if (win) {
+                  const actualOv = Number(Math.min(ovDur, win.dur).toFixed(2));
+                  rawPieces.push({
+                    media: bm, srcStart: win.start, dur: actualOv, track: 'b_roll',
+                    audioMedia: am, audioSrcStart: sCur, keepAudio: !state.muteOriginalAudio
+                  });
+                  sCur += actualOv;
+                  speechShotIdx++;
+                  continue;
+                }
               }
+              const chunk = (bRollClips.length && rem > 5.0) ? 3.4 : rem;
+              rawPieces.push({
+                media: am, srcStart: sCur, dur: chunk, track: 'a_roll',
+                audioMedia: am, audioSrcStart: sCur, keepAudio: !state.muteOriginalAudio
+              });
+              sCur += chunk;
+              speechShotIdx++;
             }
           }
         }
@@ -227,13 +240,21 @@
         }
         const trans = (!isFreePack && idx > 0 && idx % 2 === 0) ? (pack.transitions[idx % pack.transitions.length] || 'fade') : 'none';
         const dur = Number(Math.max(0.45, p.dur).toFixed(2));
+        const hasAudioOverlay = Boolean(p.audioMedia && p.keepAudio);
+        const isMuted = state.muteOriginalAudio || (!hasAudioOverlay && p.track === 'b_roll');
         scenes.push({
-          id: uid(), mediaId: p.media.id, sourceStart: Number(p.srcStart.toFixed(2)),
-          start: Number(cursor.toFixed(2)), duration: dur, subtitle: sub, textRole: role,
+          id: uid(),
+          mediaId: p.media.id,
+          sourceStart: Number(p.srcStart.toFixed(2)),
+          audioMediaId: hasAudioOverlay ? p.audioMedia.id : p.media.id,
+          audioSourceStart: Number((hasAudioOverlay ? p.audioSrcStart : p.srcStart).toFixed(2)),
+          start: Number(cursor.toFixed(2)), duration: dur, subtitle: sub,
+          subtitles: sub ? [{ startMs: 0, endMs: Math.round(dur * 1000), text: sub, role }] : [],
+          textRole: role,
           sfx: resolveSceneSfx(state, sfx, idx), transition: trans,
           zoom: !isFreePack && idx % 2 === 1 ? Math.min(1.06, pacing.zoomAlt || 1.04) : 1.0,
-          mute: Boolean(state.muteOriginalAudio || p.track === 'b_roll'),
-          volume: (state.muteOriginalAudio || p.track === 'b_roll') ? 0.0 : 1.0,
+          mute: Boolean(isMuted),
+          volume: isMuted ? 0.0 : 1.0,
           fadeMs: 30, track: p.track || 'a_roll'
         });
         cursor += dur;
@@ -289,14 +310,13 @@
   }
 
 
-  // Multi-frame Contact Sheet (up to 3 frames/clip at 20%, 50%, 80% -> Gemini Vision sees actual motion & best moments!)
-  async function generateContactSheetDataUrl(mediaList) {
+  // v3.3 Multi-Sheet High-Density Contact Sheets (up to 4 frames/clip across 3 sheets = 36 tiles!)
+  async function generateContactSheets(mediaList) {
     const items = (mediaList || []).filter((m) => m && m.playable !== false && !m.excluded).slice(0, 12);
-    if (!items.length) return '';
+    if (!items.length) return [];
 
     const tiles = [];
-    // Capture up to 2-3 moments per video when <= 5 clips, or 1-2 moments when more clips (fast on mobile!)
-    const framesPerVid = items.length <= 4 ? 3 : (items.length <= 8 ? 2 : 1);
+    const framesPerVid = items.length <= 6 ? 4 : (items.length <= 9 ? 3 : 2);
 
     async function grabVideoFrame(media, targetSec) {
       return await new Promise((resolve) => {
@@ -342,8 +362,9 @@
 
     for (let i = 0; i < items.length; i++) {
       const m = items[i];
-      if (m.type === 'video' && m.objectUrl && (m.duration || 0) >= 2.5 && framesPerVid > 1) {
-        const fracs = framesPerVid === 3 ? [0.20, 0.52, 0.82] : [0.25, 0.75];
+      if (m.type === 'video' && m.objectUrl && (m.duration || 0) >= 2.0 && framesPerVid > 1) {
+        const fracs = framesPerVid === 4 ? [0.14, 0.38, 0.64, 0.86]
+          : (framesPerVid === 3 ? [0.18, 0.50, 0.84] : [0.25, 0.75]);
         for (let k = 0; k < fracs.length; k++) {
           const tSec = Number(((m.duration || 4) * fracs[k]).toFixed(1));
           const url = k === 0 && m.thumbUrl ? m.thumbUrl : await grabVideoFrame(m, tSec);
@@ -354,43 +375,55 @@
       }
     }
 
-    const capped = tiles.slice(0, 16);
-    const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(capped.length))));
-    const rows = Math.ceil(capped.length / cols);
+    const capped = tiles.slice(0, 36);
+    const tilesPerSheet = 12;
     const tileW = 288, tileH = 162;
-    const c = document.createElement('canvas');
-    c.width = cols * tileW; c.height = rows * tileH;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#090c12'; ctx.fillRect(0, 0, c.width, c.height);
+    const sheets = [];
 
-    for (let i = 0; i < capped.length; i++) {
-      const tile = capped[i], col = i % cols, row = Math.floor(i / cols);
-      const x = col * tileW, y = row * tileH;
-      if (tile.url) {
-        await new Promise((resolve) => {
-          const im = new Image();
-          im.onload = () => { ctx.drawImage(im, x, y, tileW, tileH); resolve(); };
-          im.onerror = resolve;
-          im.src = tile.url;
+    for (let off = 0; off < capped.length; off += tilesPerSheet) {
+      const slice = capped.slice(off, off + tilesPerSheet);
+      const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(slice.length))));
+      const rows = Math.ceil(slice.length / cols);
+      const c = document.createElement('canvas');
+      c.width = cols * tileW; c.height = rows * tileH;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#090c12'; ctx.fillRect(0, 0, c.width, c.height);
+
+      for (let i = 0; i < slice.length; i++) {
+        const tile = slice[i], col = i % cols, row = Math.floor(i / cols);
+        const x = col * tileW, y = row * tileH;
+        if (tile.url) {
+          await new Promise((resolve) => {
+            const im = new Image();
+            im.onload = () => { ctx.drawImage(im, x, y, tileW, tileH); resolve(); };
+            im.onerror = resolve;
+            im.src = tile.url;
+          });
+        }
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        const ys = [[0.2, '+0.6'], [0.5, '0.0'], [0.8, '-0.6']];
+        ctx.font = 'bold 9px monospace';
+        ys.forEach(([frac, lbl]) => {
+          const py = y + tileH * frac;
+          ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + tileW, py); ctx.stroke();
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+          ctx.fillText(lbl, x + 4, py - 2);
         });
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(x, y + tileH - 20, tileW, 20);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 10.5px sans-serif';
+        ctx.fillText(tile.label.slice(0, 42), x + 6, y + tileH - 6);
       }
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
-      const ys = [[0.2, '+0.6'], [0.5, '0.0'], [0.8, '-0.6']];
-      ctx.font = 'bold 9px monospace';
-      ys.forEach(([frac, lbl]) => {
-        const py = y + tileH * frac;
-        ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + tileW, py); ctx.stroke();
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
-        ctx.fillText(lbl, x + 4, py - 2);
-      });
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(x, y + tileH - 20, tileW, 20);
-      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 10.5px sans-serif';
-      ctx.fillText(tile.label.slice(0, 42), x + 6, y + tileH - 6);
+      sheets.push(c.toDataURL('image/jpeg', 0.82));
     }
-    return c.toDataURL('image/jpeg', 0.82);
+    return sheets;
+  }
+
+  async function generateContactSheetDataUrl(mediaList) {
+    const sheets = await generateContactSheets(mediaList);
+    return sheets[0] || '';
   }
 
   function buildDirectorPrompt(state, targetMode, agentTool = 'antigravity', audioMapText = '') {
@@ -607,21 +640,39 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
         });
       }
 
-      // Step 3: Pack contiguous final timeline & bind text_segments + sfx_events accurately
+      // Step 3: Pack contiguous final timeline & bind ALL overlapping text_segments (multi-cue subtitles!) + sfx_events accurately
       cursor = 0;
-      const usedTextIdx = new Set();
       const usedSfxIdx = new Set();
       flatSegs.forEach((seg) => {
         const dur = Number(Math.max(0.35, seg.duration).toFixed(2));
         const segStart = Number(cursor.toFixed(2));
         const segEnd = Number((segStart + dur).toFixed(2));
+        const segDurMs = Math.round(dur * 1000);
 
-        let hitText = null;
+        // Bind ALL text_segments overlapping [segStart, segEnd] as relative cues (never drop multi-sentence subtitles!)
+        const sceneCues = [];
         for (let ti = 0; ti < tsegs.length; ti++) {
-          if (usedTextIdx.has(ti)) continue;
-          const ts = Number(tsegs[ti].start_ms || 0) / 1000;
-          if (ts >= segStart - 0.2 && ts < segEnd) { hitText = tsegs[ti]; usedTextIdx.add(ti); break; }
+          const tObj = tsegs[ti];
+          const txt = String(tObj.text || '').trim();
+          if (!txt) continue;
+          const ts = Number(tObj.start_ms || 0) / 1000;
+          const td = Math.max(0.6, Number(tObj.duration_ms || 2200) / 1000);
+          const te = ts + td;
+          const ovS = Math.max(segStart, ts);
+          const ovE = Math.min(segEnd, te);
+          if (ovE - ovS >= 0.25) {
+            const cRole = String(tObj.archetype || tObj.text_role || 'emphasis_caption');
+            sceneCues.push({
+              startMs: Math.max(0, Math.round((ovS - segStart) * 1000)),
+              endMs: Math.min(segDurMs, Math.round((ovE - segStart) * 1000)),
+              text: txt,
+              role: EditorLo.ThemePacks.REVIEW_ROLES[cRole] ? cRole : 'emphasis_caption',
+              yPos: typeof tObj.y_pos === 'number' ? tObj.y_pos : undefined
+            });
+          }
         }
+        sceneCues.sort((a, b) => a.startMs - b.startMs);
+
         let hitSfx = null;
         for (let si = 0; si < sfxs.length; si++) {
           if (usedSfxIdx.has(si)) continue;
@@ -629,11 +680,12 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
           if (ss >= segStart - 0.2 && ss < segEnd) { hitSfx = sfxs[si]; usedSfxIdx.add(si); break; }
         }
 
-        const sub = hitText ? String(hitText.text || '').trim() : '';
-        const role = hitText ? String(hitText.archetype || hitText.text_role || 'emphasis_caption') : 'emphasis_caption';
+        const firstCue = sceneCues[0] || null;
+        const sub = firstCue ? firstCue.text : '';
+        const role = firstCue ? firstCue.role : 'emphasis_caption';
         const sfx = hitSfx ? String(hitSfx.sfx_type || hitSfx.sfx || 'none') : 'none';
         if (seg.track === 'b_roll') brollCount++; else arollCount++;
-        if (sub) textCount++;
+        if (sceneCues.length) textCount += sceneCues.length;
         if (sfx && sfx !== 'none') sfxCount++;
 
         scenes.push({
@@ -645,8 +697,9 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
           start: segStart,
           duration: dur,
           subtitle: sub,
-          textRole: EditorLo.ThemePacks.REVIEW_ROLES[role] ? role : 'emphasis_caption',
-          yPos: hitText && typeof hitText.y_pos === 'number' ? hitText.y_pos : undefined,
+          subtitles: sceneCues,
+          textRole: role,
+          yPos: firstCue && typeof firstCue.yPos === 'number' ? firstCue.yPos : undefined,
           sfx,
           transition: seg.transition || 'none',
           zoom: seg.zoom || 1.0,
@@ -666,17 +719,22 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
         const dur = Number(Math.max(0.35, Math.min(maxD - srcStart + 0.05, Number(rs.duration) || 2.5)).toFixed(2));
         const sub = String(rs.subtitle || rs.text || '').trim();
         const role = String(rs.text_role || rs.textRole || rs.archetype || 'emphasis_caption');
+        const safeRole = EditorLo.ThemePacks.REVIEW_ROLES[role] ? role : 'emphasis_caption';
         const sfx = String(rs.sfx || rs.sfx_type || 'none');
         const trk = rs.track || ((media && media.id === mainId) ? 'a_roll' : 'b_roll');
         if (trk === 'b_roll') brollCount++; else arollCount++;
         if (sub) textCount++;
         if (sfx && sfx !== 'none') sfxCount++;
+        const rawCues = Array.isArray(rs.subtitles) && rs.subtitles.length
+          ? rs.subtitles
+          : (sub ? [{ startMs: 0, endMs: Math.round(dur * 1000), text: sub, role: safeRole }] : []);
         scenes.push({
           id: uid(), mediaId: media ? media.id : '', sourceStart: Number(srcStart.toFixed(2)),
           audioMediaId: rs.audio_media_name ? (findMedia(rs.audio_media_name, idx)?.id || (media ? media.id : '')) : (media ? media.id : ''),
           audioSourceStart: Number(rs.audio_source_start ?? srcStart),
           start: Number(cursor.toFixed(2)), duration: dur, subtitle: sub,
-          textRole: EditorLo.ThemePacks.REVIEW_ROLES[role] ? role : 'emphasis_caption',
+          subtitles: rawCues,
+          textRole: safeRole,
           sfx, transition: rs.transition || 'none', zoom: Math.max(1.0, Math.min(1.06, Number(rs.zoom) || 1.0)), fadeMs: 30, track: trk
         });
         cursor += dur;
@@ -685,16 +743,52 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
       throw new Error('JSON cần có "timeline.video_segments" (chuẩn CAedit) hoặc mảng "scenes".');
     }
 
-    if (!scenes.length) throw new Error('Không tìm thấy phân cảnh hợp lệ trong JSON.');
+    const qcScenes = applyDeterministicEditorialQc(scenes, mediaList);
+    if (!qcScenes.length) throw new Error('Không tìm thấy phân cảnh hợp lệ trong JSON.');
+    const finalDur = qcScenes.reduce((acc, s) => acc + (Number(s.duration) || 0), 0);
     return {
       projectName: parsed.project_name || parsed.projectName || '',
       aspect: parsed.project_aspect_ratio || parsed.aspect || '',
       themePack: parsed.theme_pack_id || parsed.theme_pack || parsed.themePack || '',
       agentSummary: parsed.agent_summary || (Array.isArray(parsed.judge_notes) ? parsed.judge_notes.join(' · ') : ''),
       unmatchedClips,
-      scenes,
-      stats: { arollCount, brollCount, textCount, sfxCount, totalDur: Number(cursor.toFixed(1)) }
+      scenes: qcScenes,
+      stats: { arollCount, brollCount, textCount, sfxCount, totalDur: Number(finalDur.toFixed(1)) }
     };
+  }
+
+  // v3.3 Deterministic Editorial QC Gate: catches hard AI mistakes before preview/export!
+  function applyDeterministicEditorialQc(scenes, mediaList) {
+    const mediaMap = new Map((mediaList || []).map((m) => [m.id, m]));
+    const cleaned = [];
+    for (let i = 0; i < (scenes || []).length; i++) {
+      const sc = { ...scenes[i] };
+      const m = mediaMap.get(sc.mediaId);
+      const dur = Number(sc.duration || 0);
+      // 1. Drop glitch micro-cuts < 0.45s
+      if (dur < 0.45 && scenes.length > 1) continue;
+      // 2. Clamp source bounds safely inside original media
+      if (m && m.type !== 'image' && Number(m.duration) > 0.5) {
+        const maxD = Number(m.duration);
+        sc.sourceStart = Math.max(0, Math.min(maxD - 0.45, Number(sc.sourceStart || 0)));
+        sc.duration = Number(Math.max(0.45, Math.min(maxD - sc.sourceStart, dur)).toFixed(2));
+      } else {
+        sc.duration = Number(Math.max(0.45, dur).toFixed(2));
+      }
+      // 3. Drop back-to-back duplicate B-Roll from identical clip window
+      const prev = cleaned[cleaned.length - 1];
+      if (prev && sc.track === 'b_roll' && prev.track === 'b_roll' && prev.mediaId === sc.mediaId && Math.abs(prev.sourceStart - sc.sourceStart) < 0.6) {
+        continue;
+      }
+      cleaned.push(sc);
+    }
+    // Repack contiguous timestamps cleanly
+    let cur = 0;
+    return cleaned.map((sc) => {
+      const out = { ...sc, start: Number(cur.toFixed(2)) };
+      cur += Number(sc.duration || 1);
+      return out;
+    });
   }
 
   // Live fetch real Gemini models from user's API key, ranked strictly by Generation DESC then Capability (Pro > Flash > Flash-Lite)!
@@ -726,12 +820,10 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
       const verM = l.match(/gemini-(\d+)(?:\.(\d+))?/);
       const major = verM ? parseInt(verM[1], 10) : 0;
       const minor = verM && verM[2] ? parseInt(verM[2], 10) : 0;
-      // Capability tier: Pro (3) > Flash (2) > Flash-Lite (1) > Other (0)
       let tier = 1;
       if (l.includes('pro') || l.includes('thinking')) tier = 3;
       else if (l.includes('flash-lite') || l.includes('lite')) tier = 1;
       else if (l.includes('flash')) tier = 2;
-      // Prefer stable / latest aliases slightly over dated snapshots within same version+tier
       const isDated = /-\d{2}-\d{2}|-\d{3}$/.test(l) ? 0 : 1;
       const isPreview = l.includes('preview') || l.includes('exp') ? 0 : 1;
       return [major, minor, tier, isPreview, isDated];
@@ -747,35 +839,172 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
     return out;
   }
 
-  // Call Gemini Multimodal API (Contact Sheet JPEG + Optional Real 12kHz Speech Audio + Real Model Fallback!)
-  async function callGeminiDirectorApi(state, apiKey, modelName, contactSheetDataUrl, onTick = null, speechAudioObj = null) {
-    const prompt = buildDirectorPrompt(state, 'ai_chat', 'antigravity', speechAudioObj ? speechAudioObj.audioMapText : '');
+  function formatSourceLogForPrompt(sourceLog) {
+    if (!sourceLog || typeof sourceLog !== 'object') return '';
+    const lines = [];
+    if (Array.isArray(sourceLog.transcript) && sourceLog.transcript.length) {
+      lines.push('BẢN BÓC THOẠI CHÍNH XÁC TỪNG CÂU (TẦNG 1 - BÁM SÁT CÁC MỐC GIÂY NÀY, BỎ CÂU is_retake=true):');
+      sourceLog.transcript.slice(0, 60).forEach((t, i) => {
+        const id = t.id || `T${i + 1}`;
+        const retake = t.is_retake ? ' [NÓI VẤP/BỎ]' : '';
+        const hook = Number(t.hook_score || 0) >= 8 ? ` [HOOK ${t.hook_score}/10]` : '';
+        lines.push(`  - ${id} | "${t.clip || ''}" [${t.start_ms || 0}-${t.end_ms || 0}ms]${hook}${retake}: "${String(t.text || '').trim()}"`);
+      });
+    }
+    if (Array.isArray(sourceLog.shot_log) && sourceLog.shot_log.length) {
+      lines.push('NHẬT KÝ CẢNH QUAY B-ROLL & GÓC MÁY (TẦNG 1 - CHỌN ĐÚNG CẢNH KHỚP Ý LỜI THOẠI):');
+      sourceLog.shot_log.slice(0, 30).forEach((s, i) => {
+        const id = s.id || `B${i + 1}`;
+        lines.push(`  - ${id} | "${s.clip || ''}" [${s.shot_type || 'medium'} | energy ${s.energy || 7}/10 | đẹp nhất ${s.best_in_ms || 0}-${s.best_out_ms || 3000}ms]: ${String(s.subject || '').trim()}`);
+      });
+    }
+    return lines.length ? (lines.join('\n') + '\n\n') : '';
+  }
+
+  // v3.3 Pass 1 Source Logger & Transcriber (fast Gemini Flash -> exact sentence timestamps + B-Roll shot catalog!)
+  async function runPass1SourceLogger(state, apiKey, sheetUrls, speechAudioObj, videoProxyObj, onTick) {
+    const playable = (state.media || []).filter((m) => m && m.playable !== false && !m.excluded);
+    if (!playable.length) return null;
+
+    const parts = [];
+    if (videoProxyObj && videoProxyObj.fileUri) {
+      parts.push({ text: `[VIDEO PROXY 360p TỔNG HỢP (${videoProxyObj.durationSec}s) - XEM TRỰC TIẾP CHUYỂN ĐỘNG & NGHE THOẠI]:\n${videoProxyObj.proxyMapText || ''}` });
+      parts.push({ file_data: { mime_type: videoProxyObj.mimeType || 'video/mp4', file_uri: videoProxyObj.fileUri } });
+    } else {
+      (sheetUrls || []).slice(0, 3).forEach((sUrl, idx) => {
+        if (!sUrl || !sUrl.startsWith('data:image/')) return;
+        const [meta, b64] = sUrl.split(',');
+        const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+        if (b64) {
+          parts.push({ text: `[CONTACT SHEET #${idx + 1} - 4 KHUNG/CLIP CÓ MỐC GIÂY @Xs]` });
+          parts.push({ inline_data: { mime_type: mime, data: b64 } });
+        }
+      });
+      if (speechAudioObj && speechAudioObj.base64) {
+        parts.push({ text: `[AUDIO THOẠI 12kHz (${speechAudioObj.durationSec}s)]:\n${speechAudioObj.audioMapText || ''}` });
+        parts.push({ inline_data: { mime_type: speechAudioObj.mimeType || 'audio/wav', data: speechAudioObj.base64 } });
+      }
+    }
+
+    const clipList = playable.map((m, i) => `  #${i + 1} "${m.name}" (${m.type}, ${(m.duration || 0).toFixed(1)}s)`).join('\n');
+    parts.push({
+      text: `BẠN LÀ TRỢ LÝ BÓC BĂNG & GHI LOG CẢNH QUAY (Tầng 1 - Editor Lỏ v3.3).
+Hãy xem/nghe kỹ toàn bộ nguyên liệu dưới đây và trả về DUY NHẤT 1 JSON chuẩn hóa:
+DANH SÁCH CLIP GỐC:
+${clipList}
+
+YÊU CẦU:
+1. "transcript": Nếu có giọng nói tiếng Việt/Anh, bóc chính xác từng câu nói riêng lẻ kèm tên clip gốc ("clip"), mốc "start_ms" và "end_ms" TRONG FILE GỐC (đã trừ offset ghép nối!), đánh dấu "is_retake": true nếu là câu nói vấp/nói lặp lại, và chấm "hook_score" (1-10). Nếu hoàn toàn không có thoại, để mảng [].
+2. "shot_log": Ghi lại mọi clip hình ảnh/B-Roll gồm tên "clip", "shot_type" ("wide" | "medium" | "closeup" | "talking_head"), "subject" (mô tả cụ thể hành động/chủ thể bằng tiếng Việt ngắn gọn), "energy" (1-10), và khoảng đẹp nhất "best_in_ms" -> "best_out_ms" trong file gốc.
+
+TRẢ VỀ JSON DUY NHẤT:
+{
+  "transcript": [
+    { "id": "T1", "clip": "ten_clip.mp4", "start_ms": 400, "end_ms": 2800, "text": "Câu nói thật", "is_retake": false, "hook_score": 9 }
+  ],
+  "shot_log": [
+    { "id": "B1", "clip": "ten_broll.mp4", "shot_type": "closeup", "subject": "Cận cảnh món ăn bốc khói", "energy": 8, "best_in_ms": 1200, "best_out_ms": 4200 }
+  ]
+}`
+    });
+
+    const fetched = Array.isArray(state.fetchedModelIds) ? state.fetchedModelIds : [];
+    const flashPick = fetched.find((m) => m.includes('flash') && !m.includes('lite')) || 'gemini-2.5-flash';
+    const loggerModels = [flashPick, 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
+      .filter((m, idx, arr) => m && !LEGACY_FAKE_MODELS.has(String(m).toLowerCase()) && arr.indexOf(m) === idx);
+
+    for (let i = 0; i < loggerModels.length; i++) {
+      const model = loggerModels[i];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 75000) : null;
+      try {
+        if (typeof onTick === 'function') onTick(`${model} [Tầng 1: Bóc thoại & Ghi log cảnh]`, 0);
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl ? ctrl.signal : undefined,
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+        if (!resp.ok) {
+          if ([400, 404, 429, 503].includes(resp.status) && i + 1 < loggerModels.length) continue;
+          return null;
+        }
+        const data = await resp.json();
+        const txt = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+          ? data.candidates[0].content.parts.map((p) => p.text || '').join('\n') : '';
+        if (!txt) continue;
+        let clean = txt.trim();
+        const fence = clean.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        if (fence) clean = fence[1].trim();
+        const fb = clean.indexOf('{'), lb = clean.lastIndexOf('}');
+        if (fb !== -1 && lb > fb) clean = clean.slice(fb, lb + 1);
+        const parsed = JSON.parse(clean);
+        if (parsed && (Array.isArray(parsed.transcript) || Array.isArray(parsed.shot_log))) {
+          return parsed;
+        }
+      } catch (_) {
+        if (i + 1 < loggerModels.length) continue;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    return null;
+  }
+
+  // v3.3 Two-Tier Multimodal Gemini Director (Pass 1 Logger -> Pass 2 Director + Optional 360p Video Proxy + Visual Judge V2!)
+  async function callGeminiDirectorApi(state, apiKey, modelName, contactSheetsOrUrl, onTick = null, speechAudioObj = null, videoProxyObj = null) {
+    const sheetUrls = Array.isArray(contactSheetsOrUrl)
+      ? contactSheetsOrUrl.filter(Boolean)
+      : (contactSheetsOrUrl ? [contactSheetsOrUrl] : []);
+
+    // Pass 1: Source Logger & Transcriber (fast Flash pass -> structured transcript + shot_log!)
+    let sourceLog = null;
+    try {
+      sourceLog = await runPass1SourceLogger(state, apiKey, sheetUrls, speechAudioObj, videoProxyObj, onTick);
+      if (sourceLog && state) state._lastSourceLog = sourceLog;
+    } catch (_) { sourceLog = null; }
+
+    const sourceLogBlock = formatSourceLogForPrompt(sourceLog);
+    const mapText = (videoProxyObj && videoProxyObj.proxyMapText ? (videoProxyObj.proxyMapText + '\n') : '')
+      + (speechAudioObj && speechAudioObj.audioMapText ? speechAudioObj.audioMapText : '');
+    const prompt = sourceLogBlock + buildDirectorPrompt(state, 'ai_chat', 'antigravity', mapText);
+
     const parts = [];
     if (state.refRoles && state.refRoles.colorImage && state.refRoles.colorImage.dataUrl) {
       const b64c = state.refRoles.colorImage.dataUrl.split(',')[1];
       if (b64c) {
-        parts.push({ text: '[IMAGE REF 1 — TÔNG MÀU MẪU]: Chỉ tham khảo sắc độ & độ tương phản từ ảnh này.' });
+        parts.push({ text: '[IMAGE REF 1 - TÔNG MÀU MẪU]: Chỉ tham khảo sắc độ & độ tương phản từ ảnh này.' });
         parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64c } });
       }
     }
     if (state.refRoles && state.refRoles.subjectImage && state.refRoles.subjectImage.dataUrl) {
       const b64s = state.refRoles.subjectImage.dataUrl.split(',')[1];
       if (b64s) {
-        parts.push({ text: '[IMAGE REF 2 — CHỦ THỂ & BỐ CỤC MẪU]: Tham khảo góc quay & bố cục từ ảnh này.' });
+        parts.push({ text: '[IMAGE REF 2 - CHỦ THỂ & BỐ CỤC MẪU]: Tham khảo góc quay & bố cục từ ảnh này.' });
         parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64s } });
       }
     }
-    if (contactSheetDataUrl && contactSheetDataUrl.startsWith('data:image/')) {
-      const [meta, b64] = contactSheetDataUrl.split(',');
-      const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
-      if (b64) {
-        parts.push({ text: '[CONTACT SHEET 3 KHUNG/CLIP]: Quan sát hình ảnh thực tế tại các mốc @Xs.' });
-        parts.push({ inline_data: { mime_type: mime, data: b64 } });
+    if (videoProxyObj && videoProxyObj.fileUri) {
+      parts.push({ text: `[VIDEO PROXY 360p (${videoProxyObj.durationSec}s) - ĐÃ GẮN TÊN CLIP GÓC TRÁI]: Xem trực tiếp chuyển động & nghe thoại đồng bộ để dựng chuẩn nhất!` });
+      parts.push({ file_data: { mime_type: videoProxyObj.mimeType || 'video/mp4', file_uri: videoProxyObj.fileUri } });
+    } else {
+      sheetUrls.slice(0, 3).forEach((sUrl, idx) => {
+        if (!sUrl || !sUrl.startsWith('data:image/')) return;
+        const [meta, b64] = sUrl.split(',');
+        const mime = (meta.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+        if (b64) {
+          parts.push({ text: `[CONTACT SHEET #${idx + 1} - 4 KHUNG/CLIP]: Quan sát hình ảnh thực tế tại các mốc @Xs.` });
+          parts.push({ inline_data: { mime_type: mime, data: b64 } });
+        }
+      });
+      if (speechAudioObj && speechAudioObj.base64) {
+        parts.push({ text: `[ÂM THANH LỜI THOẠI GỐC (${speechAudioObj.durationSec}s)]: Nghe kỹ giọng nói thật kết hợp Bản Bóc Thoại Tầng 1 để cắt gọn nói vấp và viết phụ đề khớp chuẩn!` });
+        parts.push({ inline_data: { mime_type: speechAudioObj.mimeType || 'audio/wav', data: speechAudioObj.base64 } });
       }
-    }
-    if (speechAudioObj && speechAudioObj.base64) {
-      parts.push({ text: `[ÂM THANH LỜI THOẠI GỐC (${speechAudioObj.durationSec}s)]: Hãy NGHE KỸ giọng nói thật trong file âm thanh này để cắt bỏ câu nói vấp/nói lại (retake), chọn câu đắt nhất làm Hook 2s đầu và viết phụ đề tiếng Việt chuẩn xác!` });
-      parts.push({ inline_data: { mime_type: speechAudioObj.mimeType || 'audio/wav', data: speechAudioObj.base64 } });
     }
     parts.push({ text: prompt });
 
@@ -789,11 +1018,11 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
       const model = fallbackOrder[i];
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 140000) : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 145000) : null;
       const t0 = Date.now();
-      const hb = typeof onTick === 'function' ? setInterval(() => onTick(model, Math.floor((Date.now() - t0) / 1000)), 1500) : null;
+      const hb = typeof onTick === 'function' ? setInterval(() => onTick(`${model} [Tầng 2: Đạo diễn]`, Math.floor((Date.now() - t0) / 1000)), 1500) : null;
       try {
-        if (typeof onTick === 'function') onTick(model, 0);
+        if (typeof onTick === 'function') onTick(`${model} [Tầng 2: Đạo diễn]`, 0);
         const resp = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -814,15 +1043,23 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
           ? data.candidates[0].content.parts.map((p) => p.text || '').join('\n')
           : '';
         if (outText) {
+          // Visual & Context-Aware Judge Vòng 2 (now sees Contact Sheet + Source Log!)
           if (state && state.judge2Pass && EditorLo.SmartWorkflow && typeof EditorLo.SmartWorkflow.buildJudge2PassPrompt === 'function') {
             try {
-              if (typeof onTick === 'function') onTick(model + ' [Soi chéo Judge Vòng 2]', 0);
-              const jPrompt = EditorLo.SmartWorkflow.buildJudge2PassPrompt(outText, state.themePackId || 'review');
+              if (typeof onTick === 'function') onTick(`${model} [Soi chéo Judge Vòng 2]`, 0);
+              const jPrompt = EditorLo.SmartWorkflow.buildJudge2PassPrompt(outText, state.themePackId || 'review', sourceLogBlock);
+              const jParts = [];
+              if (sheetUrls[0] && sheetUrls[0].startsWith('data:image/')) {
+                const [jm, jb64] = sheetUrls[0].split(',');
+                const jmime = (jm.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+                if (jb64) jParts.push({ inline_data: { mime_type: jmime, data: jb64 } });
+              }
+              jParts.push({ text: jPrompt });
               const jResp = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  contents: [{ role: 'user', parts: [{ text: jPrompt }] }],
+                  contents: [{ role: 'user', parts: jParts }],
                   generationConfig: { responseMimeType: 'application/json' }
                 })
               });
@@ -831,11 +1068,11 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
                 const jTxt = jData && jData.candidates && jData.candidates[0] && jData.candidates[0].content && jData.candidates[0].content.parts
                   ? jData.candidates[0].content.parts.map((p) => p.text || '').join('\n')
                   : '';
-                if (jTxt && jTxt.includes('"timeline"')) return { rawJson: jTxt, usedModel: model };
+                if (jTxt && jTxt.includes('"timeline"')) return { rawJson: jTxt, usedModel: model, sourceLog };
               }
             } catch (_) {}
           }
-          return { rawJson: outText, usedModel: model };
+          return { rawJson: outText, usedModel: model, sourceLog };
         }
       } catch (err) {
         lastErr = err;
@@ -947,7 +1184,8 @@ TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
   EditorLo.DirectorEngine = {
     DEFAULT_GEMINI_MODEL, GEMINI_MODELS, migrateDeprecatedModel,
     cleanFillerText, parseScript, chunkCaption2Words, buildAutoTimeline,
-    generateContactSheetDataUrl, buildDirectorPrompt, parseDirectorPlanJson,
+    generateContactSheetDataUrl, generateContactSheets, buildDirectorPrompt, parseDirectorPlanJson,
+    applyDeterministicEditorialQc, formatSourceLogForPrompt,
     fetchLatestGeminiModels, callGeminiDirectorApi,
     runSelfQC, proposePlanFromChat, generateEdlAndFfmpeg, generateProjectMarkdown
   };
