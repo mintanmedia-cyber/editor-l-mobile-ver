@@ -1,4 +1,4 @@
-const CACHE_NAME = 'editor-lo-mobile-v3.3.0';
+const CACHE_NAME = 'editor-lo-mobile-v3.3.1';
 const CORE_ASSETS = [
   './', './index.html', './styles.css', './manifest.json', './version.json',
   './capcut-template-bundle.js', './theme-packs.js', './audio-engine.js',

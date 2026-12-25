@@ -1,6 +1,6 @@
 {
-  "version": "3.3.0",
+  "version": "3.3.1",
   "released": "2026-12-25",
-  "build": "20261225-v3.3.0",
-  "notes": "Editor Lo Mobile v3.3: (1) Loi xuat da kenh Media3 Multi-Track (giu nguyen tieng A-Roll duoi lop phu B-Roll + phu de da cau dong); (2) Giai ma am thoai phan cung HEVC/HDR/4K + Contact Sheet da to (toi da 36 khung); (3) Director 2 vong (Pass 1 Source Logger -> Pass 2 360p Video Proxy qua Gemini File API -> Visual Judge V2 + QC Gate) va AI Agent nhin duoc hinh + thoai that."
+  "build": "20261225-v3.3.1",
+  "notes": "Editor Lo Mobile v3.3.1: Sua loi kiem tra cap nhat OTA tren APK Android (truy van truc tiep GitHub thay vi doc version.json cuc bo trong APK, tu dong hien nut Tai APK moi 1 cham) + toan bo nang cap v3.3 (2-Pass Director, 360p Video Proxy, Media3 Multi-Track 1080p, Native HEVC Audio VAD & Phu de da cau dong)."
 }

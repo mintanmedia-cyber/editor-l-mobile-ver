@@ -22,7 +22,7 @@
 
 ### Live PWA & Downloads
 - **Live Web App (PWA Auto-Update):** https://mintanmedia-cyber.github.io/editor-l-mobile-ver/
-- **Direct Downloads (GitHub Releases):** Download `EditorLo-v3.3.0-Android.apk`, `EditorLo-v3.3.0-iOS-Unsigned.ipa`, and `Editor_Lo_v3.3_Mobile_Offline.html` directly from the GitHub Releases page.
+- **Direct Downloads (GitHub Releases):** Download `EditorLo-v3.3.1-Android.apk`, `EditorLo-v3.3.1-iOS-Unsigned.ipa`, and `Editor_Lo_v3.3.1_Mobile_Offline.html` directly from the GitHub Releases page (v3.3.1 also fixes in-app GitHub OTA version checking on Android APK with 1-tap APK download).
 
 ---
 
@@ -41,7 +41,9 @@
    - **Vòng 2 (Master Director + Video Proxy 360p):** Trên bản APK Android, Media3 tự nén video proxy `360p H.264` có gắn nhãn số thứ tự từng clip rồi nạp thẳng lên Gemini File API giúp AI **xem chuyển động thật và nghe tiếng thật** (tự động chuyển sang Contact Sheet đa tờ + WAV 12kHz trên Web/iOS hoặc khi file lớn, và tự xóa file tạm sau khi dựng xong).
    - **Judge V2 có ngữ cảnh + Bộ lọc lỗi kỹ thuật QC Gate:** Vòng soi chéo Judge V2 được cấp cả `shot_log` + Contact Sheet để bắt lỗi chèn B-Roll sai ngữ cảnh, tiếp theo QC Gate tự kẹp mốc cắt an toàn, loại cảnh chớp `<0.45s` và bỏ trùng B-Roll liên tiếp.
    - **Chat AI Agent nhìn được hình & nhớ thoại:** Khi ra lệnh sửa timeline bằng chat, AI được gửi kèm Contact Sheet + Source Log và giữ nguyên giọng A-Roll dưới lớp phủ B-Roll.
+4. **Sửa lỗi kiểm tra cập nhật OTA trên APK Android (v3.3.1):**
+   - Kiểm tra trực tiếp phiên bản mới nhất trên GitHub thay vì đọc file `version.json` cục bộ trong gói APK, tự hiển thị thanh thông báo kèm nút **Tải APK mới** 1 chạm.
 
 ### Dùng trực tiếp & Tải cài đặt
 - **Web App (PWA tự cập nhật trong 2 giây):** https://mintanmedia-cyber.github.io/editor-l-mobile-ver/
-- **Tải trực tiếp (GitHub Releases):** Tải `EditorLo-v3.3.0-Android.apk`, `EditorLo-v3.3.0-iOS-Unsigned.ipa`, và `Editor_Lo_v3.3_Mobile_Offline.html` ngay tại trang Releases.
+- **Tải trực tiếp (GitHub Releases):** Tải `EditorLo-v3.3.1-Android.apk`, `EditorLo-v3.3.1-iOS-Unsigned.ipa`, và `Editor_Lo_v3.3.1_Mobile_Offline.html` ngay tại trang Releases.

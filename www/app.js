@@ -4,8 +4,12 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.2.0';
+  const PWA_APP_VERSION = '3.3.1';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
+  const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
+  const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
+  const REMOTE_RELEASE_PAGE = 'https://github.com/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
+  let _pendingApkUrl = '';
 
   const state = {
     theme: 'dark',
@@ -1231,28 +1235,119 @@
     return valid.filter((m) => m.pinned || !(m._brollQuality && m._brollQuality.rejected));
   }
 
-  /* ---- PWA Auto-Updater ---- */
+  /* ---- OTA & PWA Auto-Updater (Works on Android APK, Live PWA & Offline HTML!) ---- */
+  function compareSemver(a, b) {
+    const pa = String(a || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length, 3);
+    for (let i = 0; i < len; i++) {
+      const diff = (pa[i] || 0) - (pb[i] || 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  }
+
+  function isLocalOrNativeApp() {
+    if (EditorLo.NativeBridge && typeof EditorLo.NativeBridge.hasNativeMedia3 === 'function' && EditorLo.NativeBridge.hasNativeMedia3()) {
+      return true;
+    }
+    if (!/^https?:$/i.test(location.protocol)) return true;
+    if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/i.test(location.hostname)) return true;
+    return false;
+  }
+
+  async function fetchRemoteLatestMeta() {
+    // 1. Fast GitHub Pages static version.json (no API rate limit)
+    try {
+      const r = await fetch(REMOTE_VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) {
+        const meta = await r.json();
+        if (meta && meta.version) {
+          return {
+            version: String(meta.version).replace(/^v/i, '').trim(),
+            build: String(meta.build || meta.version || ''),
+            apkUrl: `https://github.com/mintanmedia-cyber/editor-l-mobile-ver/releases/download/v${String(meta.version).replace(/^v/i, '').trim()}/EditorLo-v${String(meta.version).replace(/^v/i, '').trim()}-Android.apk`,
+            releaseUrl: REMOTE_RELEASE_PAGE
+          };
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback: GitHub Releases API (returns exact APK download asset)
+    const r2 = await fetch(REMOTE_RELEASE_API, { cache: 'no-store' });
+    if (!r2.ok) throw new Error('HTTP ' + r2.status);
+    const rel = await r2.json();
+    const ver = String(rel.tag_name || '').replace(/^v/i, '').trim();
+    const apkAsset = Array.isArray(rel.assets) ? rel.assets.find((a) => /\.apk$/i.test(String(a.name || ''))) : null;
+    return {
+      version: ver,
+      build: ver,
+      apkUrl: (apkAsset && apkAsset.browser_download_url) || rel.html_url || REMOTE_RELEASE_PAGE,
+      releaseUrl: rel.html_url || REMOTE_RELEASE_PAGE
+    };
+  }
+
   async function checkPwaUpdate(manual = false) {
-    if (!/^https?:$/i.test(location.protocol)) {
-      if (manual) toast('Đang chạy App / Ngoại tuyến — cập nhật qua APK mới hoặc GitHub Pages.');
+    const localNative = isLocalOrNativeApp();
+    if (manual) toast('Đang kiểm tra bản mới trên GitHub...');
+
+    if (localNative) {
+      try {
+        const remote = await fetchRemoteLatestMeta();
+        if (remote && remote.version && compareSemver(remote.version, PWA_APP_VERSION) > 0) {
+          _pendingApkUrl = remote.apkUrl || remote.releaseUrl || REMOTE_RELEASE_PAGE;
+          $('pwaUpdateMsg').textContent = `Có bản mới v${remote.version} (hiện tại v${PWA_APP_VERSION})!`;
+          $('btnPwaReload').textContent = `Tải APK v${remote.version}`;
+          $('pwaUpdateBar').style.display = 'flex';
+          if (manual) {
+            closeAllSheets();
+            toast(`Có bản mới v${remote.version}! Bấm "Tải APK v${remote.version}" ở thanh trên cùng.`, 4500);
+          }
+        } else if (manual) {
+          toast(`Đang dùng bản mới nhất v${PWA_APP_VERSION}!`);
+        }
+      } catch (_) {
+        if (manual) toast('Không kết nối được GitHub để kiểm tra cập nhật.');
+      }
       return;
     }
+
+    // Live Web PWA (GitHub Pages): check remote ./version.json
     try {
       if (_swReg && typeof _swReg.update === 'function') await _swReg.update().catch(() => {});
       const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) return;
       const meta = await r.json();
-      const build = String(meta.build || meta.version || '');
+      const remoteVer = String(meta.version || '').replace(/^v/i, '').trim();
+      const build = String(meta.build || remoteVer || '');
       const saved = localStorage.getItem(PWA_BUILD_KEY) || '';
-      if (!saved) { localStorage.setItem(PWA_BUILD_KEY, build); if (manual) toast(`Đang ở bản mới nhất v${PWA_APP_VERSION}!`); return; }
-      if ((meta.version && meta.version !== PWA_APP_VERSION) || (build && build !== saved)) {
-        $('pwaUpdateMsg').textContent = `Có bản mới v${meta.version || PWA_APP_VERSION}!`;
+      const hasNewerVer = Boolean(remoteVer && compareSemver(remoteVer, PWA_APP_VERSION) > 0);
+      const hasNewerBuild = Boolean(saved && build && build !== saved);
+
+      if (hasNewerVer || hasNewerBuild) {
+        _pendingApkUrl = '';
+        $('pwaUpdateMsg').textContent = `Có bản mới v${remoteVer || PWA_APP_VERSION}!`;
+        $('btnPwaReload').textContent = 'Cập nhật (2s)';
         $('pwaUpdateBar').style.display = 'flex';
-      } else if (manual) toast(`Đang dùng bản mới nhất v${PWA_APP_VERSION}!`);
-    } catch (_) { if (manual) toast('Không kiểm tra được bản cập nhật.'); }
+        if (manual) {
+          closeAllSheets();
+          toast(`Có bản mới v${remoteVer || PWA_APP_VERSION}! Bấm "Cập nhật (2s)" ở thanh trên cùng.`, 4000);
+        }
+      } else {
+        if (build) localStorage.setItem(PWA_BUILD_KEY, build);
+        if (manual) toast(`Đang dùng bản mới nhất v${PWA_APP_VERSION}!`);
+      }
+    } catch (_) {
+      if (manual) toast('Không kiểm tra được bản cập nhật.');
+    }
   }
 
   async function applyPwaReload() {
+    if (_pendingApkUrl) {
+      const w = window.open(_pendingApkUrl, '_blank', 'noopener');
+      if (!w) location.href = _pendingApkUrl;
+      return;
+    }
     try {
       const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
       if (r.ok) { const m = await r.json(); localStorage.setItem(PWA_BUILD_KEY, String(m.build || m.version || '')); }
@@ -1278,10 +1373,10 @@
       autoFetchLiveModels(state.geminiApiKey, true);
     }
 
-    if ('serviceWorker' in navigator && /^https?:$/i.test(location.protocol)) {
+    if ('serviceWorker' in navigator && /^https?:$/i.test(location.protocol) && !isLocalOrNativeApp()) {
       navigator.serviceWorker.getRegistration().then((reg) => { _swReg = reg || null; }).catch(() => {});
-      setTimeout(() => checkPwaUpdate(false), 1800);
     }
+    setTimeout(() => checkPwaUpdate(false), 2000);
 
     // Bottom 3-tab Nav
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
