@@ -90,6 +90,13 @@
   }
 
   function buildAutoTimeline(state, speechMap, parsedScript) {
+    if (EditorLo.SmartEditor && typeof EditorLo.SmartEditor.buildSmartTimeline === 'function') {
+      const smart = EditorLo.SmartEditor.buildSmartTimeline(state, speechMap, parsedScript);
+      if (smart && Array.isArray(smart.scenes)) {
+        state._editorialReceipt = smart.receipt || null;
+        return smart.scenes;
+      }
+    }
     const uid = () => EditorLo.CapCutEngine.uuid();
     // Filter out unplayable, excluded, AND hardware-rejected shaky clips (unless user manually pinned ★)!
     const allPlayable = (state.media || [])

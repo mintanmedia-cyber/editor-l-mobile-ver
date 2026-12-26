@@ -1,6 +1,7 @@
 {
-  "version": "3.6.1",
+  "version": "3.7.0",
   "released": "2026-12-25",
   "build": "20261225-v3.5.0",
-  "notes": "Editor Lo Mobile v3.6.1: Sua 4 loi thuc chien tu bai test dung video that: (1) Sua regex loc tu dem bi an dau tieng Viet (vd: Sai Gon), (2) Hien ngay khung hinh + phu de khi chuyen sang Tab Bien tap (het man hinh den), (3) Tu viet hoa dau cau sau khi cat tu dem & tranh to nham so 1 chu so, (4) Dem trung thuc so clip rung bi loai trong tom tat dung."
+  "notes": "Editor Lo Mobile v3.7.0: Smart Edit Engine (thay toan bo logic random/modulo bang chon take tot nhat, bo cau chao ruom, cold-open cho Review/Am thuc, giu thu tu Vlog, B-roll khop tu khoa giu nguyen tieng A-roll, SFX theo su kien, bien ban dung minh bach) + sua loi dan kich ban & fall-back clip cam tay.",
+  "released_at": "2026-12-26"
 }

@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.6.1';
+  const PWA_APP_VERSION = '3.7.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -801,25 +801,30 @@
         state.scenes = EditorLo.DirectorEngine.buildAutoTimeline(state, speechMap, parsed);
       }
 
-      // 3. Tidy Up + v3.6 Vietnamese Dead-Weight Clean + Keywords + Tab 1 SFX Resource Sync
-      showBuildProgress('3/4 · Dọn gọn, lọc mỡ thừa tiếng Việt & khớp SFX...', 92);
+      // 3. Tidy Up + Smart Guardrail (Dead-Weight Clean + Keywords + Event SFX Cooldown + Receipt)
+      showBuildProgress('3/4 · Dọn take lặp, kiểm luật logic & tính điểm biên bản...', 92);
       if (EditorLo.SmartWorkflow && state.scenes.length) {
         const td = EditorLo.SmartWorkflow.tidyMobileScenes(state);
         if (td.ok && td.scenes.length) state.scenes = td.scenes;
       }
-      if (EditorLo.EditorialQC && state.scenes.length) {
+      if (EditorLo.SmartEditor && state.scenes.length) {
+        if (builtByAi) {
+          const ref = EditorLo.SmartEditor.refineMobileScenes(state.scenes, state, usedModelName || 'gemini+smart');
+          state.scenes = ref.scenes;
+          state._editorialReceipt = ref.receipt;
+        } else {
+          // Offline SmartEditor already applied logic rules; refresh receipt after tidyMobileScenes
+          const prevDrop = (state._editorialReceipt && state._editorialReceipt.dropped) || [];
+          const prevEng = (state._editorialReceipt && state._editorialReceipt.engine) || 'smart_mobile_v1';
+          state._editorialReceipt = EditorLo.SmartEditor.computeReceipt(state.scenes, prevDrop, prevEng, state.themePackId || 'auto');
+        }
+      } else if (EditorLo.EditorialQC && state.scenes.length) {
         const dw = EditorLo.EditorialQC.applyDeadWeightTrimToScenes(state.scenes);
-        state.scenes = dw.scenes.map((sc, i) => {
-          const kws = EditorLo.EditorialQC.extractVietnameseKeywords(sc.subtitle || '', 2);
-          let sfxVal = sc.sfx;
-          if (state.sfxMode !== 'none' && (!sfxVal || sfxVal === 'none') && (i === 0 || i % 2 === 1)) {
-            const pool = ['pop', 'whoosh', 'swish', 'ding'];
-            sfxVal = pool[i % pool.length];
-          } else if (state.sfxMode === 'none') {
-            sfxVal = 'none';
-          }
-          return { ...sc, keywords: kws, sfx: sfxVal };
-        });
+        state.scenes = dw.scenes.map((sc) => ({
+          ...sc,
+          keywords: EditorLo.EditorialQC.extractVietnameseKeywords(sc.subtitle || '', 2),
+          sfx: state.sfxMode === 'none' ? 'none' : (sc.sfx || 'none')
+        }));
       }
       state._lastAiScenes = state.scenes.map((s) => ({ ...s }));
       state.selectedSceneId = state.scenes[0] ? state.scenes[0].id : null;
@@ -835,14 +840,19 @@
         const usedIds = new Set(state.scenes.map((s) => s.mediaId));
         const rejCnt = valid.filter((m) => !m.pinned && m._brollQuality && m._brollQuality.rejected && !usedIds.has(m.id)).length;
         const brollCnt = state.scenes.filter((s) => s.track === 'b_roll').length;
-        const modelLbl = builtByAi && usedModelName ? usedModelName : (state._beatCutDurs ? 'Offline Beat-Cut' : 'Offline Thông minh');
-        const rcParts = [`${state.scenes.length} cảnh (${getTotalDuration().toFixed(1)}s)`, `AI: ${modelLbl}`];
-        if (saved > 0.2) rcParts.push(`cắt ${saved.toFixed(1)}s im lặng`);
-        if (brollCnt > 0) rcParts.push(`phủ ${brollCnt} B-Roll`);
-        if (rejCnt > 0) rcParts.push(`loại ${rejCnt} clip rung`);
-        state._lastReceiptText = rcParts.join(' · ');
+        const modelLbl = builtByAi && usedModelName ? usedModelName : (state._beatCutDurs ? 'Smart Beat-Cut' : 'Smart Edit Engine');
+        const er = state._editorialReceipt;
+        if (er && typeof er.logicScore === 'number') {
+          state._lastReceiptText = `${er.summaryVi} · ${modelLbl}`;
+        } else {
+          const rcParts = [`${state.scenes.length} cảnh (${getTotalDuration().toFixed(1)}s)`, `AI: ${modelLbl}`];
+          if (saved > 0.2) rcParts.push(`cắt ${saved.toFixed(1)}s im lặng`);
+          if (brollCnt > 0) rcParts.push(`phủ ${brollCnt} B-Roll`);
+          if (rejCnt > 0) rcParts.push(`loại ${rejCnt} clip rung`);
+          state._lastReceiptText = rcParts.join(' · ');
+        }
         renderSceneList();
-        toast(`Xong ${state.scenes.length} cảnh (${modelLbl})${rejCnt ? ` · loại ${rejCnt} clip rung` : ''}${saved > 0.2 ? ` · cắt ${saved.toFixed(1)}s im lặng` : ''}!`, 3500);
+        toast(`Xong ${state.scenes.length} cảnh (${modelLbl})${er ? ` · Logic ${er.logicScore}/100` : ''}!`, 3500);
       }, 280);
     } finally {
       $('btnRunAutoEdit').disabled = false;
@@ -1224,6 +1234,27 @@
         receipt.classList.remove('show');
       }
     }
+    const mDet = $('mobileReceiptDetails');
+    const mDetBody = $('mobileReceiptBody');
+    const mDetTitle = $('mobileReceiptTitle');
+    const er = state._editorialReceipt;
+    if (mDet && mDetBody && er && state.scenes.length && ((er.cuts && er.cuts.length) || (er.dropped && er.dropped.length))) {
+      const bk = er.breakdown || {};
+      if (mDetTitle) mDetTitle.textContent = `Biên bản dựng (Logic ${er.logicScore}/100 · Hook ${bk.hook || '-'} · B-roll ${bk.brollMatch || '-'})`;
+      const lines = (er.cuts || []).slice(0, 20).map((c) => (
+        `<div><strong style="color:var(--ink);">#${c.index} [${escapeHtml(String(c.role || '').toUpperCase())}]</strong> (${c.startS}s, ${c.durS}s): ${escapeHtml(c.reason || '')}</div>`
+      ));
+      if (er.dropped && er.dropped.length) {
+        lines.push(`<div style="margin-top:3px;padding-top:3px;border-top:1px solid var(--border);color:#f59e0b;font-weight:600;">Đã tự loại (${er.dropped.length}):</div>`);
+        er.dropped.slice(0, 8).forEach((d) => {
+          lines.push(`<div>✕ <strong>${escapeHtml(d.clip || '')}</strong>: ${escapeHtml(d.reason || '')}</div>`);
+        });
+      }
+      mDetBody.innerHTML = lines.join('');
+      mDet.style.display = 'block';
+    } else if (mDet) {
+      mDet.style.display = 'none';
+    }
 
     const isFilm = state.sceneViewMode !== 'list';
     if (strip) strip.style.display = isFilm ? 'flex' : 'none';
@@ -1244,12 +1275,13 @@
         const dur = Math.max(0.4, Number(sc.duration) || 1.5);
         const pxW = Math.round(Math.max(82, Math.min(168, dur * 34)));
         const thumb = (m && m.thumbUrl) || './icons/icon-192.png';
+        const roleTag = sc.storyRole ? ` ${String(sc.storyRole).toUpperCase().slice(0, 4)}` : '';
         return `
           <div class="film-tile ${isB ? 'track-b' : 'track-a'} ${sc.id === state.selectedSceneId ? 'active' : ''}" data-sid="${sc.id}" style="width:${pxW}px;">
             <img src="${thumb}" alt="" />
             <div class="film-tile-grad"></div>
             <div class="film-tile-top">
-              <span class="film-badge ${isB ? 'broll' : ''}">#${i + 1} ${isB ? 'B' : 'A'}</span>
+              <span class="film-badge ${isB ? 'broll' : ''}">#${i + 1} ${isB ? 'B' : 'A'}${escapeHtml(roleTag)}</span>
               <button type="button" class="film-lock-btn ${sc.locked ? 'locked' : ''}" data-lock-sid="${sc.id}" title="Khóa/Mở khóa cảnh">${sc.locked ? '🔒' : '🔓'}</button>
             </div>
             <div class="film-tile-bot">
@@ -1273,12 +1305,14 @@
       const m = mMap.get(sc.mediaId);
       const isB = sc.track === 'b_roll';
       const zoomTag = Number(sc.zoom || 1) > 1.005 ? ` · ${Number(sc.zoom).toFixed(2)}x` : '';
+      const whyLine = sc.editReason ? `<div class="scene-meta" style="color:var(--accent);opacity:0.9;">${escapeHtml(sc.editReason)}</div>` : '';
       return `
         <div class="scene-row ${sc.id === state.selectedSceneId ? 'active' : ''}" data-sid="${sc.id}">
           <span class="scene-badge ${isB ? 'broll' : ''}">#${i + 1} ${isB ? 'B' : 'A'}</span>
           <div class="scene-main">
             <div class="scene-sub">${sc.locked ? '🔒 ' : ''}${escapeHtml(sc.subtitle || (m ? m.name : 'Cảnh ' + (i + 1)))}</div>
             <div class="scene-meta">${escapeHtml(m ? m.name : '')} · ${fmtTime(sc.start)} (${Number(sc.duration).toFixed(1)}s)${zoomTag}${(state.muteOriginalAudio || sc.mute) ? ' · 🔇' : ''}${sc.sfx && sc.sfx !== 'none' ? ' · ' + escapeHtml(sc.sfx) : ''}</div>
+            ${whyLine}
           </div>
           <div class="scene-acts">
             <button class="mini-act ${sc.locked ? 'locked' : ''}" data-lock-sid="${sc.id}" title="Khóa cảnh">${sc.locked ? '🔒' : '🔓'}</button>
@@ -1767,7 +1801,10 @@
       e.target.value = '';
     });
 
-    $('inputScript').addEventListener('input', (e) => { state.scriptText = e.target.value; });
+    $('inputScript').addEventListener('input', (e) => {
+      state.scriptText = e.target.value;
+      if (state.scriptText.trim().length > 0) state.noScriptMode = false;
+    });
     $('inputProjectName').addEventListener('change', (e) => { state.projectName = e.target.value.trim() || 'EditorLo_Mobile'; savePrefs(); });
     $('selectCaptionMode').addEventListener('change', (e) => { state.captionMode = e.target.value; savePrefs(); drawCurrentFrame(); });
     if ($('chkKeyLayout')) {
