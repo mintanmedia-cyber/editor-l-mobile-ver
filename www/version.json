@@ -1,7 +1,7 @@
 {
-  "version": "3.7.0",
+  "version": "3.7.1",
   "released": "2026-12-25",
   "build": "20261225-v3.5.0",
-  "notes": "Editor Lo Mobile v3.7.0: Smart Edit Engine (thay toan bo logic random/modulo bang chon take tot nhat, bo cau chao ruom, cold-open cho Review/Am thuc, giu thu tu Vlog, B-roll khop tu khoa giu nguyen tieng A-roll, SFX theo su kien, bien ban dung minh bach) + sua loi dan kich ban & fall-back clip cam tay.",
+  "notes": "Editor Lo Mobile v3.7.1: Nang cap Goi dang YouTube thanh Goi dang Da kenh (3 bien the Hook A/B theo tam ly nguoi xem, caption ngan TikTok/Reels, 5 tieu de YouTube, Chapters 00:00 va CTA chuyen doi).",
   "released_at": "2026-12-26"
 }

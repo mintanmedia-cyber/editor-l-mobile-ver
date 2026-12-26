@@ -334,6 +334,13 @@
     const scenes = (state.scenes || []).slice().sort((a, b) => a.start - b.start);
     const proj = String(state.projectName || 'Video Moi').replace(/_/g, ' ').trim();
     const packId = state.themePackId === 'auto' ? 'review' : state.themePackId;
+    const totalSec = Math.round(scenes.reduce((a, s) => a + (Number(s.duration) || 0), 0));
+    const durHint = totalSec >= 5 ? `${totalSec} giây` : '1 phút';
+
+    const subs = scenes.map((s) => String(s.subtitle || '').trim()).filter(Boolean);
+    const hookLine = subs[0] || proj;
+    const numMatch = subs.join(' ').match(/\b\d+(?:[.,]\d+)?\s*(?:%|k|tr|triệu|nghìn|đ|vnd|s|giây|phút|h|gb|x)\b/i);
+    const keyStat = numMatch ? numMatch[0].trim() : '';
 
     const chapters = [[0, 'Mở đầu']];
     const chapRoles = new Set(['chapter_title', 'hook_title', 'compare_label', 'price_highlight', 'cta_badge']);
@@ -346,15 +353,41 @@
       }
     }
     const chLines = chapters.map(([t, l]) => `${fmtMmSs(t)} ${l}`);
-    const titles = packId === 'salon'
-      ? [`${proj} — Trước & Sau thực tế tại tiệm!`, `Quy trình làm ${proj} từ A-Z cho khách dễ hiểu`, `Biến hình ${proj} & lưu ý chăm sóc tại nhà`, `${proj} có hợp với bạn? Xem ngay kết quả`, `Bí quyết giữ ${proj} bền đẹp sau khi làm`]
-      : [`Review chi tiết ${proj}: Điểm mạnh & Điểm cần lưu ý!`, `${proj} có đáng tiền? Trải nghiệm thực tế`, `Trên tay ${proj} — Những điều cần biết trước khi chọn`, `Đánh giá ${proj}: Ưu, nhược điểm & Chốt`, `Xem xong video này rồi hãy quyết định với ${proj}!`];
-    const tags = packId === 'salon' ? '#salon #lamdep #tocdep #beforeafter #chamsoc' : '#review #danhgia #congnghe #vlog #youtube';
+
+    // 3 Hook A/B variants (Curiosity, Proof/Number, Loss Aversion)
+    const hookA = `Đừng vội chọn ${proj} trước khi xem hết ${durHint} thực tế này!`;
+    const hookB = keyStat
+      ? `Chỉ ${keyStat} cho ${proj}: trải nghiệm thật có đúng như lời đồn?`
+      : `Điểm ăn tiền nhất của ${proj}: ${hookLine.slice(0, 68)}`;
+    const hookC = `Nhiều người mất tiền oan với ${proj} vì bỏ qua đúng 1 chi tiết này.`;
+
+    const isSalon = packId === 'salon';
+    const isFood = packId === 'am_thuc' || packId === 'food_silent';
+    const titles = isSalon
+      ? [`${proj}: Trước & Sau thực tế tại tiệm`, `Quy trình làm ${proj} từ A-Z cho khách dễ hiểu`, `Biến hình ${proj} & 3 lưu ý chăm sóc tại nhà`, `${proj} có hợp với bạn? Xem ngay kết quả`, `Bí quyết giữ ${proj} bền đẹp sau khi làm`]
+      : isFood
+        ? [`${proj}: Trải nghiệm ẩm thực thực tế cực cuốn`, `Thưởng thức ${proj}: Có ngon như lời đồn?`, `Cận cảnh ${proj} (${durHint} gọn sạch)`, `Địa chỉ ${proj} đáng lưu cuối tuần`, `Review thật ${proj}: Điểm cộng & Điểm cần biết`]
+        : [`Review thật ${proj}: Điểm mạnh & Điểm cần cân nhắc`, `${proj} có đáng tiền? Trải nghiệm thực tế${keyStat ? ` (${keyStat})` : ''}`, `Trên tay ${proj}: Những điều ít ai nói trước khi chọn`, `Đánh giá ${proj}: Ưu, nhược điểm & Chốt`, `Xem hết ${durHint} này rồi hãy quyết định với ${proj}!`];
+    const ctaLine = isSalon
+      ? 'Bình luận tình trạng tóc của bạn hoặc lưu video để mang ra tiệm nhé!'
+      : (isFood ? 'Lưu ngay quán này cho cuối tuần và rủ bạn thân đi thử nhé!' : 'Lưu video để so sánh trước khi mua và comment câu hỏi bên dưới nhé!');
+    const tags = isSalon ? '#salon #lamdep #tocdep #beforeafter #chamsoc' : (isFood ? '#amthuc #food #reviewan #shorts' : '#review #danhgia #trainghiem #shorts #youtube');
+
     return [
-      `=== GÓI ĐĂNG YOUTUBE — ${proj.toUpperCase()} ===`, '',
-      '1) 5 GỢI Ý TIÊU ĐỀ:', ...titles.map((t) => `  - ${t}`), '',
-      '2) MỐC CHIA CHƯƠNG (CHAPTERS):', ...chLines, '',
-      '3) MÔ TẢ MẪU:', `Chia sẻ nhanh, gọn và thực tế về ${proj}. Nếu bạn có câu hỏi cứ bình luận bên dưới nhé!`, '',
+      `=== GÓI ĐĂNG ĐA KÊNH (HOOK A/B + TIKTOK + YOUTUBE): ${proj.toUpperCase()} ===`, '',
+      '1) 3 BIẾN THỂ HOOK A/B (TEST 3 GIÂY ĐẦU):',
+      `  [A - Nghịch lý/Tò mò] ${hookA}`,
+      `  [B - Số liệu/Lợi ích] ${hookB}`,
+      `  [C - Nỗi đau/Tránh sai lầm] ${hookC}`, '',
+      '2) CAPTION NGẮN TIKTOK / REELS / SHORTS:',
+      hookB,
+      `Tóm gọn trong ${durHint}: trải nghiệm thật, không nói vòng vo.`,
+      ctaLine,
+      tags, '',
+      '3) 5 TIÊU ĐỀ YOUTUBE:', ...titles.map((t) => `  - ${t}`), '',
+      '4) MỐC CHIA CHƯƠNG (CHAPTERS):', ...chLines, '',
+      '5) MÔ TẢ YOUTUBE & CTA:',
+      `Chia sẻ nhanh, gọn và thực tế về ${proj}. ${ctaLine}`, '',
       '⏱ Nội dung chính:', ...chLines, '', `Hashtags: ${tags}`
     ].join('\n');
   }

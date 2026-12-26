@@ -1,7 +1,7 @@
 {
-  "name": "Editor Lỏ v3.7.0 - Mobile Studio",
+  "name": "Editor Lỏ v3.7.1 - Mobile Studio",
   "short_name": "Editor Lỏ",
-  "description": "Editor Lỏ Mobile v3.7.0 (Android/iOS/PWA): Smart Edit Engine, Apple Pro Theme, WebCodecs MP4, Karaoke & Media3 1080p",
+  "description": "Editor Lỏ Mobile v3.7.1 (Android/iOS/PWA): Smart Edit Engine, Multi-Channel Hook A/B Package, Apple Pro Theme & WebCodecs MP4",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#09090b",
