@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Editor Lỏ v3.6 Mobile</title>
+  <title>Editor Lỏ v3.8 Mobile</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
         <img src="./icons/icon-192.png" alt="EL" />
         <div class="brand-stack">
           <span class="brand-title">Editor Lỏ</span>
-          <span class="brand-sub"><span class="ver-pill">v3.6</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
+          <span class="brand-sub"><span class="ver-pill">v3.8</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
         </div>
       </div>
       <div class="topbar-actions">
@@ -44,14 +44,14 @@
         <!-- Hero Media Stage -->
         <div class="hero-drop" id="dropZone">
           <div class="hero-drop-ic">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </div>
           <div class="hero-drop-title">Dự án mới</div>
           <div class="hero-drop-sub" id="lblPickerHint">Chọn nhiều video / ảnh để AI tự lọc cảnh đẹp &amp; cắt nhịp</div>
         </div>
 
-        <!-- Loaded Media Filmstrip Tray -->
-        <div class="media-tray">
+        <!-- Loaded Media Filmstrip Tray (hidden until >=1 clip loaded to avoid redundant + Them button) -->
+        <div class="media-tray is-empty" id="mediaTray">
           <div class="tray-head">
             <span class="sec-label">Nguồn quay <span id="lblMediaCount">(0)</span></span>
             <div class="row">
@@ -64,11 +64,11 @@
             <span class="smart-tip-txt" id="smartContextText">Gợi ý thông minh</span>
             <button class="btn btn-sm btn-primary" id="btnSmartTipAction" style="padding:4px 10px;font-size:11px;">Áp dụng</button>
           </div>
-          <input type="file" id="fileInputWeb" accept="video/*,image/*,.srt,.txt,.cube" multiple hidden />
         </div>
+        <input type="file" id="fileInputWeb" accept="video/*,image/*,.srt,.txt,.cube" multiple hidden />
 
-        <!-- Clean Aspect Bar + Single-Row Style Rail -->
-        <div style="display:flex;flex-direction:column;gap:9px;">
+        <!-- Clean Aspect Bar + Full 3x2 Style Grid (Zero clipping!) -->
+        <div style="display:flex;flex-direction:column;gap:7px;">
           <div class="tray-head">
             <span class="sec-label">Khung hình &amp; Phong cách</span>
             <span class="sub-text" id="lblAiBadge">Offline</span>
@@ -105,7 +105,7 @@
           <div class="ios-row">
             <div class="ios-row-l">
               <div class="ios-row-title">Tài nguyên SFX</div>
-              <div class="ios-row-sub" id="lblSfxNameCreate">Tự động canh đỉnh · 0 mẫu riêng</div>
+              <div class="ios-row-sub" id="lblSfxNameCreate">Tự canh đỉnh · 0 mẫu</div>
             </div>
             <div class="row">
               <select id="selectSfxMode" style="width:auto;padding:5px 8px;font-size:12px;">
@@ -210,6 +210,7 @@
           <div class="preview-canvas-wrap">
             <canvas id="previewCanvas" width="540" height="960"></canvas>
             <video id="hiddenVideo" playsinline webkit-playsinline preload="auto" style="position:fixed;left:0;top:0;width:120px;height:68px;opacity:0.003;z-index:-1;pointer-events:none;"></video>
+            <audio id="hiddenVoiceAudio" preload="auto" style="display:none;"></audio>
           </div>
           <div class="preview-ctrl">
             <button class="play-circle" id="btnPlayPause" title="Phát / Tạm dừng">▶</button>

@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.7.1';
+  const PWA_APP_VERSION = '3.8.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -66,6 +66,9 @@
     isPlaying: false,
     mutedPreview: false,
     loadedVideoUrl: '',
+    loadedAudioUrl: '',
+    desiredVideoSec: 0,
+    desiredAudioSec: 0,
     rafId: null,
     lastTs: 0,
     isExporting: false,
@@ -181,11 +184,9 @@
     if (!el) return;
     const n = (state.personalSfx || []).length;
     if (state.sfxMode === 'none') {
-      el.textContent = 'Đang tắt SFX khi dựng';
+      el.textContent = 'Đang tắt SFX';
     } else {
-      el.textContent = n > 0
-        ? `Tự động canh đỉnh · ${n} mẫu SFX riêng`
-        : 'Tự động canh đỉnh · 0 mẫu riêng';
+      el.textContent = `Tự canh đỉnh · ${n} mẫu`;
     }
   }
 
@@ -592,9 +593,10 @@
   }
 
   function renderMediaStrip() {
-    const strip = $('mediaStrip'), dz = $('dropZone');
+    const strip = $('mediaStrip'), dz = $('dropZone'), tray = $('mediaTray');
     $('lblMediaCount').textContent = `(${state.media.length})`;
     $('btnClearMedia').style.display = state.media.length ? 'inline-flex' : 'none';
+    if (tray) tray.classList.toggle('is-empty', state.media.length === 0);
     if (!state.media.length) { strip.style.display = 'none'; dz.style.display = 'flex'; strip.innerHTML = ''; updateSmartContextBar(); return; }
     dz.style.display = 'none';
     strip.style.display = 'flex';
@@ -1118,26 +1120,69 @@
     }
   }
 
+  function syncVoiceAudio(sc, shouldPlay, forceSeek) {
+    const aud = $('hiddenVoiceAudio');
+    if (!aud) return;
+    const useSeparateAudio = Boolean(sc && sc.audioMediaId && sc.audioMediaId !== sc.mediaId);
+    const shouldMute = Boolean(state.mutedPreview || state.muteOriginalAudio || (sc && sc.mute));
+    if (!useSeparateAudio) {
+      if (!aud.paused) aud.pause();
+      return;
+    }
+    const audMedia = state.media.find((m) => m.id === sc.audioMediaId);
+    if (!audMedia || !audMedia.objectUrl) {
+      if (!aud.paused) aud.pause();
+      return;
+    }
+    const baseOff = Number(sc.audioSourceStart != null ? sc.audioSourceStart : (sc.sourceStart || 0));
+    const desiredAud = Math.max(0, Math.min((audMedia.duration || 10) - 0.06, baseOff + Math.max(0, state.playhead - sc.start)));
+    state.desiredAudioSec = desiredAud;
+    aud.muted = shouldMute;
+    if (state.loadedAudioUrl !== audMedia.objectUrl) {
+      state.loadedAudioUrl = audMedia.objectUrl;
+      aud.onloadedmetadata = () => {
+        if (state.loadedAudioUrl !== audMedia.objectUrl) return;
+        try { aud.currentTime = Math.max(0, state.desiredAudioSec); } catch (_) {}
+        if (state.isPlaying) aud.play().catch(() => {});
+      };
+      aud.src = audMedia.objectUrl;
+      aud.load();
+      return;
+    }
+    if (aud.readyState >= 1 && (forceSeek || Math.abs((aud.currentTime || 0) - desiredAud) > 0.35)) {
+      try { aud.currentTime = desiredAud; } catch (_) {}
+    }
+    if (shouldPlay && aud.readyState >= 1 && aud.paused) {
+      aud.play().catch(() => {});
+    } else if (!shouldPlay && !aud.paused) {
+      aud.pause();
+    }
+  }
+
   function syncVideoSourceAndDraw(forceSeek = false) {
     const vid = $('hiddenVideo'), sc = getActiveSceneAt(state.playhead);
     const media = sc ? (state.media.find((m) => m.id === sc.mediaId) || state.media[0]) : state.media[0];
     const total = getTotalDuration();
     $('timeReadout').textContent = `${fmtTime(state.playhead)} / ${fmtTime(total)}`;
     $('rngScrub').value = total > 0 ? Math.round((state.playhead / total) * 1000) : 0;
+    const useSeparateAudio = Boolean(sc && sc.audioMediaId && sc.audioMediaId !== sc.mediaId);
+    syncVoiceAudio(sc, state.isPlaying, forceSeek);
     if (!media || media.type === 'image') { if (!vid.paused) vid.pause(); drawCurrentFrame(); return; }
     const desired = sc ? Math.max(0, Math.min((media.duration || 10) - 0.06, sc.sourceStart + (state.playhead - sc.start))) : Math.max(0, Math.min((media.duration || 10) - 0.06, state.playhead));
-    const shouldMute = Boolean(state.mutedPreview || state.muteOriginalAudio || (sc && sc.mute));
+    state.desiredVideoSec = desired;
+    const shouldMuteVid = Boolean(useSeparateAudio || state.mutedPreview || state.muteOriginalAudio || (sc && sc.mute));
     if (state.loadedVideoUrl !== media.objectUrl) {
       state.loadedVideoUrl = media.objectUrl;
-      vid.muted = shouldMute;
+      vid.muted = shouldMuteVid;
       vid.onloadeddata = () => {
-        try { vid.currentTime = desired; } catch (_) {}
+        if (state.loadedVideoUrl !== media.objectUrl) return;
+        try { vid.currentTime = Math.max(0, state.desiredVideoSec); } catch (_) {}
         if (state.isPlaying) vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
         drawCurrentFrame();
       };
       vid.src = media.objectUrl; vid.load();
     } else {
-      vid.muted = shouldMute;
+      vid.muted = shouldMuteVid;
       if (forceSeek || Math.abs((vid.currentTime || 0) - desired) > 0.35) {
         try { vid.currentTime = desired; } catch (_) {}
       }
@@ -1165,8 +1210,10 @@
     state.isPlaying = true; state.lastTs = 0;
     $('btnPlayPause').textContent = '⏸';
     const vid = $('hiddenVideo'), curSc = getActiveSceneAt(state.playhead);
-    vid.muted = Boolean(state.mutedPreview || state.muteOriginalAudio || (curSc && curSc.mute));
+    const useSeparateAudio = Boolean(curSc && curSc.audioMediaId && curSc.audioMediaId !== curSc.mediaId);
+    vid.muted = Boolean(useSeparateAudio || state.mutedPreview || state.muteOriginalAudio || (curSc && curSc.mute));
     if (vid.src) vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
+    syncVoiceAudio(curSc, true, true);
     state.rafId = requestAnimationFrame(tickPlay);
   }
 
@@ -1175,6 +1222,7 @@
     $('btnPlayPause').textContent = '▶';
     if (state.rafId) cancelAnimationFrame(state.rafId);
     const vid = $('hiddenVideo'); if (vid && !vid.paused) vid.pause();
+    const aud = $('hiddenVoiceAudio'); if (aud && !aud.paused) aud.pause();
   }
 
   /* ---- Reorderable Storyboard Scene List ---- */
@@ -1261,27 +1309,30 @@
     if (box) box.style.display = isFilm ? 'none' : 'flex';
 
     if (!state.scenes.length) {
-      if (strip) strip.innerHTML = '<div class="sub-text">Chưa có cảnh nào — sang tab Dựng để bắt đầu.</div>';
-      if (box) box.innerHTML = '<div class="sub-text">Chưa có cảnh nào — sang tab Dựng để bắt đầu.</div>';
+      if (strip) strip.innerHTML = '<div class="sub-text">Chưa có cảnh nào - sang tab Dựng để bắt đầu.</div>';
+      if (box) box.innerHTML = '<div class="sub-text">Chưa có cảnh nào - sang tab Dựng để bắt đầu.</div>';
       return;
     }
 
     const mMap = new Map(state.media.map((m) => [m.id, m]));
+    const ROLE_LABELS = { hook: 'HOOK', value: 'VALUE', proof: 'DEMO', context: 'INTRO', cta: 'CTA', ending: 'END', broll: 'B-ROLL' };
 
     if (strip) {
       strip.innerHTML = state.scenes.map((sc, i) => {
         const m = mMap.get(sc.mediaId);
         const isB = sc.track === 'b_roll';
         const dur = Math.max(0.4, Number(sc.duration) || 1.5);
-        const pxW = Math.round(Math.max(82, Math.min(168, dur * 34)));
+        const pxW = Math.round(Math.max(102, Math.min(172, dur * 36)));
         const thumb = (m && m.thumbUrl) || './icons/icon-192.png';
-        const roleTag = sc.storyRole ? ` ${String(sc.storyRole).toUpperCase().slice(0, 4)}` : '';
+        const rawRole = String(sc.storyRole || '').toLowerCase();
+        const roleTxt = isB ? 'B-ROLL' : (ROLE_LABELS[rawRole] || (rawRole ? rawRole.toUpperCase() : ''));
+        const badgeLabel = `#${i + 1} ${isB ? 'B' : 'A'}${roleTxt ? ' · ' + roleTxt : ''}`;
         return `
           <div class="film-tile ${isB ? 'track-b' : 'track-a'} ${sc.id === state.selectedSceneId ? 'active' : ''}" data-sid="${sc.id}" style="width:${pxW}px;">
             <img src="${thumb}" alt="" />
             <div class="film-tile-grad"></div>
             <div class="film-tile-top">
-              <span class="film-badge ${isB ? 'broll' : ''}">#${i + 1} ${isB ? 'B' : 'A'}${escapeHtml(roleTag)}</span>
+              <span class="film-badge ${isB ? 'broll' : ''}">${escapeHtml(badgeLabel)}</span>
               <button type="button" class="film-lock-btn ${sc.locked ? 'locked' : ''}" data-lock-sid="${sc.id}" title="Khóa/Mở khóa cảnh">${sc.locked ? '🔒' : '🔓'}</button>
             </div>
             <div class="film-tile-bot">

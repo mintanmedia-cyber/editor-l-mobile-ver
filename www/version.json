@@ -1,7 +1,7 @@
 {
-  "version": "3.7.1",
-  "released": "2026-12-25",
-  "build": "20261225-v3.5.0",
-  "notes": "Editor Lo Mobile v3.7.1: Nang cap Goi dang YouTube thanh Goi dang Da kenh (3 bien the Hook A/B theo tam ly nguoi xem, caption ngan TikTok/Reels, 5 tieu de YouTube, Chapters 00:00 va CTA chuyen doi).",
-  "released_at": "2026-12-26"
+  "version": "3.8.0",
+  "released": "2026-12-27",
+  "build": "20261227-v3.8.0",
+  "notes": "Editor Lo Mobile v3.8.0: Dong bo tieng thoai A-Roll duoi B-Roll ngay trong Preview Tab 2, ho tro da clip A-Roll trong che do kich ban/SRT, khoa do dai B-Roll theo cleanWindow, bo sung Smart Guardrail va toi uu bo cuc 1 man hinh tren dien thoai.",
+  "released_at": "2026-12-27"
 }
