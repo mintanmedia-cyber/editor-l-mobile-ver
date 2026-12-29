@@ -1,4 +1,20 @@
-/* Editor Lo Mobile v3.5 - CapCut / Instagram Edits / Apple Pro Studio Architecture */
+/* Editor Lo Mobile v3.9 - CapCut / Instagram Edits / Apple Pro Studio Architecture */
+@font-face {
+  font-family: 'BeVietnamPro';
+  src: url('./fonts/BeVietnamPro-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+.cm-mob-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+.cm-mob-card {
+  border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  background: var(--surface-2); cursor: pointer; display: flex; flex-direction: column;
+}
+.cm-mob-card.active { border-color: var(--cta-bg); box-shadow: 0 0 0 1px var(--cta-bg); }
+.cm-mob-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #000; }
+.cm-mob-card-lbl { padding: 5px 4px; font-size: 10px; font-weight: 700; text-align: center; color: var(--ink); }
+
 :root {
   --bg: #08080a;
   --surface: #121215;

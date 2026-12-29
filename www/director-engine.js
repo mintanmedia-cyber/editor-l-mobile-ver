@@ -478,14 +478,14 @@ ${rejectedNames.length ? 'CLIP ĐÃ TỰ LOẠI DO RUNG GIẬT NẶNG (KHÔNG Đ
 - Tiếng gốc clip: ${state.muteOriginalAudio ? 'BẮT BUỘC TẮT TIẾNG GỐC TẤT CẢ CLIP (đặt "mute": true, "volume": 0.0 cho MỌI video_segments vì clip gốc chứa tạp âm nền)' : 'Giữ tiếng ở A-Roll có thoại, tắt tiếng (mute: true) ở B-Roll phủ'}
 - Âm thanh SFX: ${state.sfxMode === 'none' ? 'KHÔNG chèn sfx_events (để mảng rỗng [])' : (state.sfxMode === 'custom' && state.customSfx ? 'CHỈ dùng SFX: ' + state.customSfx : 'Tự động dịu tai, vừa phải')}
 
-${audioMapText ? 'BẢN ĐỒ AUDIO LỜI THOẠI ĐÍNH KÈM (AI NGHE TRỰC TIẾP):\n' + audioMapText + '\n\n' : ''}TƯ DUY BIÊN TẬP CHUYÊN NGHIỆP (BẮT BUỘC — KHÔNG GHÉP ĐỀU TAY):
-1. **Lập Bản Thiết Kế Cảm Xúc (Blueprint) trước khi cắt:** Chọn 1 khoảnh khắc/câu nói đinh (Anchor) làm **HOOK mở màn cực gọn (1.3s–1.8s)** kéo sự chú ý ngay, sau đó triển khai nhịp **Nén – Phanh – Xả** (thân bài 2.0s–3.4s có nhịp thở -> tăng tốc cao trào -> kết phim có dư âm 2.6s–3.2s).
+${audioMapText ? 'BẢN ĐỒ AUDIO LỜI THOẠI ĐÍNH KÈM (AI NGHE TRỰC TIẾP):\n' + audioMapText + '\n\n' : ''}TƯ DUY BIÊN TẬP CHUYÊN NGHIỆP (BẮT BUỘC - KHÔNG GHÉP ĐỀU TAY):
+1. **Công thức Video Ngắn Tiếng Việt:** Chọn 1 câu đinh 6-14 từ (<= 3.0s, KHÔNG lời chào) làm **HOOK mở màn**, triển khai 4-5 nhịp (mỗi nhịp 10-15s, đổi hình mỗi 1.8-3.2s), đánh dấu **TWIST / điểm lật** ("hóa ra", "thật ra", "vốn dĩ", "chứng tỏ") ở 65-85% với story_role="twist" + bgm_dropout=true + SFX impact, và kết đóng vòng 1-2 câu nối lại Hook hoặc kéo bình luận.
 2. **Nghe thoại thật & Cắt nói vấp (Retake):** Nếu có file audio đính kèm, NGHE KỸ lời nói thật trong clip để **bỏ hẳn các câu nói vấp/nói lặp lại**, giữ câu nói tự nhiên nhất và viết phụ đề tiếng Việt chuẩn xác khớp từng mốc thời gian (chừa khoảng thở ~0.18s đầu/đuôi câu, không cắt cụt hơi).
 3. **Phép thử "Nhấc shot thừa" & Chống lặp góc:** Với clip B-Roll chỉ nhặt các đoạn BEST_SMOOTH đẹp nhất, tuyệt đối tránh AVOID_FAIL; không ghép 2 cảnh na ná nhau liền kề; đổi nhịp độ dài giữa các cảnh để video cuốn hút (không cắt đều tăm tắp 2.5s mọi cảnh).
-4. **Phối A-Roll & B-Roll tinh tế:** Không phủ B-Roll che mặt người nói trong 3s đầu (Hook) hoặc lúc đang nhấn ý chính; đặt B-Roll phủ với track "b_roll" + "timeline_start_ms" chính xác + "mute": true. Dùng zoom nhịp nhẹ xen kẽ ("scale": 1.0 và 1.04–1.06) để khung hình có chiều sâu.
+4. **Phối A-Roll & B-Roll tinh tế:** Không phủ B-Roll che mặt người nói trong 3s đầu (Hook) hoặc lúc đang nhấn ý chính; đặt B-Roll phủ với track "b_roll" + "timeline_start_ms" chính xác + "mute": true. Dùng zoom nhịp nhẹ xen kẽ ("scale": 1.0 và 1.04-1.06) để khung hình có chiều sâu.
 5. Mọi in_ms / out_ms PHẢI nằm trong thời lượng thật của file gốc; KHÔNG bịa tên file ngoài danh sách.
-5. Chỉ dùng archetype trong: hook_title, chapter_title, popup_callout, spec_callout, stat_metric, pro_point, con_warning, compare_label, quote_highlight, price_highlight, lower_third, emphasis_caption, cta_badge.
-6. Chỉ dùng sfx_type trong: none, pop, ding, cutlin, swish, whoosh, wrong_soft, ui_hint, riser, hit, click.
+6. Chỉ dùng archetype trong: hook_title, chapter_title, popup_callout, spec_callout, stat_metric, pro_point, con_warning, compare_label, quote_highlight, price_highlight, lower_third, emphasis_caption, cta_badge.
+7. Chỉ dùng sfx_type trong: none, pop, tick, ding, cutlin, swish, whoosh, impact, stamp, riser, camera, glitch, cash, success, fail, heartbeat, paper, wrong_soft, ui_hint, hit, click.
 
 TRẢ VỀ DUY NHẤT 1 KHỐI JSON HỢP LỆ:
 {

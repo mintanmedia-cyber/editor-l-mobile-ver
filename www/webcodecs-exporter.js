@@ -102,22 +102,24 @@
     });
   }
 
-  async function renderMixedOfflineAudio(state, scenes, mediaMap, totalDur, sampleRate, channels) {
+  async function renderMixedOfflineAudio(state, scenes, mediaMap, totalDur, sampleRate, channels, options = {}) {
     const OfflineCtx = global.OfflineAudioContext || global.webkitOfflineAudioContext;
     if (!OfflineCtx) return null;
     const totalSamples = Math.max(sampleRate, Math.ceil((totalDur + 0.15) * sampleRate));
     const octx = new OfflineCtx(channels, totalSamples, sampleRate);
 
-    // Master limiter + optional voice clean (-14 LUFS approx)
+    // Master limiter + optional voice clean / vocal isolation (-14 LUFS approx)
     const limiter = octx.createDynamicsCompressor();
     limiter.threshold.value = -2.0; limiter.knee.value = 6; limiter.ratio.value = 12;
     limiter.attack.value = 0.003; limiter.release.value = 0.12;
     limiter.connect(octx.destination);
 
     let voiceBus = limiter;
-    if (state.voiceClean) {
+    if (state.voiceClean || state.voiceIsolate) {
       const voiceIn = octx.createGain();
-      if (EditorLo.AudioEngine && EditorLo.AudioEngine.applyBroadcastVoiceChain) {
+      if (state.voiceIsolate && EditorLo.AudioEngine && EditorLo.AudioEngine.applyVoiceIsolationChain) {
+        EditorLo.AudioEngine.applyVoiceIsolationChain(octx, voiceIn, limiter);
+      } else if (EditorLo.AudioEngine && EditorLo.AudioEngine.applyBroadcastVoiceChain) {
         EditorLo.AudioEngine.applyBroadcastVoiceChain(octx, voiceIn, limiter);
       } else {
         voiceIn.connect(limiter);
@@ -148,6 +150,8 @@
     // Schedule sample-accurate speech audio per scene (with 30ms anti-pop fades)
     let cursor = 0;
     const sfxUsedMap = {};
+    const allowSfx = !options.disableSfx && state.sfxMode !== 'none' && state.enableSfx;
+    const sfxGainMap = { hit: 0.58, accent: 0.42, soft: 0.30, bed: 0.20, low: 0.14 };
     for (const sc of scenes) {
       const scDur = Math.max(0.25, Number(sc.duration) || 1.5);
       if (!state.muteOriginalAudio && !sc.mute) {
@@ -171,16 +175,18 @@
         }
       }
 
-      // Schedule Peak-Aligned SFX
-      if (state.sfxMode !== 'none' && state.enableSfx && sc.sfx && sc.sfx !== 'none' && EditorLo.AudioEngine) {
+      // Schedule Peak-Aligned VO-Relative SFX (skipped cleanly on No-SFX Dual Export!)
+      if (allowSfx && sc.sfx && sc.sfx !== 'none' && EditorLo.AudioEngine) {
         try {
           const s = EditorLo.AudioEngine.resolveMobileSfxSample(sc.sfx, state.personalSfx, sfxUsedMap, sampleRate);
-          const sb = octx.createBuffer(1, s.samples.length, s.sampleRate);
-          sb.copyToChannel(s.samples, 0);
+          const maxLen = Math.min(s.samples.length, Math.floor(1.6 * s.sampleRate));
+          const sb = octx.createBuffer(1, maxLen, s.sampleRate);
+          sb.copyToChannel(s.samples.subarray(0, maxLen), 0);
           const sSrc = octx.createBufferSource();
           sSrc.buffer = sb;
           const sg = octx.createGain();
-          sg.gain.value = 0.40;
+          const lvl = String(sc.sfxLevel || (sc.storyRole === 'twist' ? 'hit' : 'accent')).toLowerCase();
+          sg.gain.value = sfxGainMap[lvl] || 0.40;
           sSrc.connect(sg); sg.connect(limiter);
           const peakLead = (state.sfxPeakAlign !== false && s.peakSec > 0.04) ? Math.min(s.peakSec, 0.32) : 0;
           const fireAt = Math.max(0, cursor - peakLead);
@@ -190,7 +196,7 @@
       cursor += scDur;
     }
 
-    // Schedule BGM with Auto-Ducking
+    // Schedule BGM with Auto-Ducking + Comic Dropout on Twist + +4dB Outro Lift
     if ((state.bgmFile || state.enableBgm) && EditorLo.AudioEngine) {
       try {
         let bgmBuf = null;
@@ -209,14 +215,21 @@
           const bg = octx.createGain();
           const baseVol = Math.max(0.06, Math.min(0.75, state.bgmVolume != null ? Number(state.bgmVolume) : 0.28));
           bg.gain.setValueAtTime(baseVol, 0);
-          if (state.bgmAutoDuck !== false && !state.muteOriginalAudio) {
-            let tCur = 0;
-            for (const sc of scenes) {
-              const d = Math.max(0.25, Number(sc.duration) || 1.5);
-              const ducked = !sc.mute ? baseVol * 0.42 : baseVol;
+          let tCur = 0;
+          for (const sc of scenes) {
+            const d = Math.max(0.25, Number(sc.duration) || 1.5);
+            const isTwist = Boolean(sc.bgmDropout || sc.storyRole === 'twist');
+            const ducked = (state.bgmAutoDuck !== false && !state.muteOriginalAudio && !sc.mute) ? baseVol * 0.42 : baseVol;
+            if (isTwist) {
+              bg.gain.setTargetAtTime(0.02, Math.max(0, tCur - 0.03), 0.02);
+              bg.gain.setTargetAtTime(ducked, tCur + Math.min(0.45, d * 0.4), 0.06);
+            } else {
               bg.gain.setTargetAtTime(ducked, tCur, 0.08);
-              tCur += d;
             }
+            tCur += d;
+          }
+          if (totalDur >= 6) {
+            bg.gain.setTargetAtTime(Math.min(0.85, baseVol * 1.58), Math.max(0, totalDur - 2.2), 0.15);
           }
           bSrc.connect(bg); bg.connect(limiter);
           bSrc.start(0, 0, totalDur);
@@ -254,7 +267,7 @@
     if (totalDur <= 0.1) return null;
 
     onProgress(4, 0, scenes.length);
-    const mixedAudio = await renderMixedOfflineAudio(state, scenes, mediaMap, totalDur, caps.audio.sampleRate, caps.audio.numberOfChannels);
+    const mixedAudio = await renderMixedOfflineAudio(state, scenes, mediaMap, totalDur, caps.audio.sampleRate, caps.audio.numberOfChannels, options);
 
     const target = new global.Mp4Muxer.ArrayBufferTarget();
     const muxer = new global.Mp4Muxer.Muxer({
@@ -305,7 +318,6 @@
     const totalFrames = Math.max(1, Math.round(totalDur * fps));
 
     try {
-      // Encode deterministic video frames scene-by-scene (zero frame drop, exact 30fps timestamps!)
       let elapsedSec = 0;
       for (let i = 0; i < scenes.length; i++) {
         if (abortRef.canceled || encodeErr) break;
@@ -323,6 +335,14 @@
         let activeVid = null;
         if (media.type === 'video') activeVid = await acquireVideo(media);
 
+        // v3.9 Split-9:16: acquire bottom A-Roll speaker video if B-Roll overlay scene
+        let splitBotVid = null;
+        const isSplitBroll = (state.layoutMode === 'split_916' && state.aspect === '9:16' && sc.track === 'b_roll' && sc.audioMediaId && sc.audioMediaId !== sc.mediaId);
+        if (isSplitBroll) {
+          const aMed = mediaMap.get(sc.audioMediaId);
+          if (aMed && aMed.type === 'video') splitBotVid = await acquireVideo(aMed);
+        }
+
         for (let f = 0; f < scFrames; f++) {
           if (abortRef.canceled || encodeErr) break;
           const localSec = f / fps;
@@ -331,11 +351,14 @@
           const smoothZoom = 1.0 + (targetZoom - 1.0) * prog;
           const scNow = { ...sc, zoom: smoothZoom };
 
+          if (splitBotVid) {
+            await seekExact(splitBotVid, (Number(sc.audioSourceStart) || 0) + localSec);
+          }
           if (activeVid) {
             await seekExact(activeVid, (Number(sc.sourceStart) || 0) + localSec);
-            drawFrameFn(canvas, activeVid, scNow, globalSec, burnSubtitles);
+            drawFrameFn(canvas, activeVid, scNow, globalSec, burnSubtitles, splitBotVid);
           } else if (media.imgEl) {
-            drawFrameFn(canvas, media.imgEl, scNow, globalSec, burnSubtitles);
+            drawFrameFn(canvas, media.imgEl, scNow, globalSec, burnSubtitles, splitBotVid);
           }
 
           if (hasFadeIn && localSec < fadeInDur) {

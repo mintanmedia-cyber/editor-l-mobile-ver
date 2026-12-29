@@ -1,7 +1,7 @@
 {
-  "version": "3.8.0",
-  "released": "2026-12-27",
-  "build": "20261227-v3.8.0",
-  "notes": "Editor Lo Mobile v3.8.0: Dong bo tieng thoai A-Roll duoi B-Roll ngay trong Preview Tab 2, ho tro da clip A-Roll trong che do kich ban/SRT, khoa do dai B-Roll theo cleanWindow, bo sung Smart Guardrail va toi uu bo cuc 1 man hinh tren dien thoai.",
-  "released_at": "2026-12-27"
+  "version": "3.9.0",
+  "channel": "stable",
+  "build": "20261229-v3.9.0",
+  "notes": "Editor Lo Mobile v3.9.0: 29 nhom Procedural SFX can muc theo thoai + Xuat kep khong SFX, Font BeVietnamPro-Bold chong rot chu le dong 2, Safe-Zone 9:16 vien phai 11%, Lenh sua theo moc Canh/giay, Khop 3 mau khong can LUT, Cong thuc twist tieng Viet + BGM dropout/outro lift, Kho B-Roll mien phi Pexels/Pixabay, Chia doi 9:16, Lam min da nhe va Loc tach giong/nhac nen.",
+  "released_at": "2026-12-29"
 }

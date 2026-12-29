@@ -344,13 +344,31 @@
       });
     }
 
-    // 5. Captions & Keywords
+    // 5. Captions, Keywords & Orphan-Word Hygiene (v3.9)
     const withSub = list.filter((s) => (s.subtitle && s.subtitle.trim()) || (Array.isArray(s.subtitles) && s.subtitles.length)).length;
     if (appState && appState.captionMode !== 'none' && withSub === 0) {
       score -= 8;
       checks.push({ id: 'captions', label: 'Phụ đề & Từ khóa', status: 'warn', detail: 'Chưa có dòng phụ đề nào.' });
     } else {
-      checks.push({ id: 'captions', label: 'Phụ đề & Từ khóa', status: 'pass', detail: `${withSub}/${list.length} cảnh sẵn sàng phụ đề + tô từ khóa.` });
+      checks.push({ id: 'captions', label: 'Phụ đề & Từ khóa', status: 'pass', detail: `${withSub}/${list.length} cảnh sẵn sàng phụ đề + tô từ khóa (chống rớt chữ lẻ dòng 2).` });
+    }
+
+    // 6. Dark-scene luma (< 0.30) & Audio Peak / Clipping Guard (v3.9)
+    const darkScenes = list.filter((sc) => {
+      const m = (media || []).find((x) => x.id === sc.mediaId);
+      const luma = m && m._brollQuality && typeof m._brollQuality.avgLuma === 'number' ? m._brollQuality.avgLuma : null;
+      return luma !== null && luma < 0.30;
+    });
+    if (darkScenes.length > 0) {
+      score -= Math.min(10, darkScenes.length * 4);
+      checks.push({ id: 'dark-luma', label: 'Ánh sáng khung hình', status: 'warn', detail: `${darkScenes.length} cảnh hơi tối (luma < 0.30), nên bật cân sáng hoặc Match màu.` });
+    }
+    const hotAudio = list.filter((sc) => !sc.mute && Number(sc.volume) > 1.08).length > 0 || (appState && Number(appState.bgmVolume) > 0.65 && appState.bgmAutoDuck === false);
+    if (hotAudio) {
+      score -= 8;
+      checks.push({ id: 'audio-peak', label: 'Chống rè / Peak âm thanh', status: 'warn', detail: 'Âm lượng nguồn hoặc nhạc nền hơi cao, dễ chạm đỉnh > -0.5 dBFS.' });
+    } else {
+      checks.push({ id: 'audio-peak', label: 'Chống rè / Peak âm thanh', status: 'pass', detail: 'Âm lượng cân bằng an toàn dưới ngưỡng đỉnh.' });
     }
 
     score = Math.max(0, Math.min(100, Math.round(score)));
@@ -359,6 +377,27 @@
       ? `QC ${score}/100 · Đạt chuẩn xuất!`
       : `QC ${score}/100 · ${warns} cảnh báo (${fixableCount} sửa nhanh được)`;
     return { score, status: warns === 0 ? 'pass' : 'warn', fixableCount, checks, summaryVi };
+  }
+
+  function balanceVietnameseCaption2Line(text, maxChars = 24) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean || clean.length <= maxChars) return [clean].filter(Boolean);
+    const words = clean.split(' ');
+    if (words.length <= 3) return [clean];
+    let bestI = -1;
+    let bestDiff = 9999;
+    // Strictly require >= 2 words on line 2 (zero lone orphan word!)
+    for (let i = 1; i <= words.length - 2; i++) {
+      const l1 = words.slice(0, i).join(' ');
+      const l2 = words.slice(i).join(' ');
+      const diff = Math.abs(l1.length - l2.length);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestI = i;
+      }
+    }
+    if (bestI > 0) return [words.slice(0, bestI).join(' '), words.slice(bestI).join(' ')];
+    return [clean];
   }
 
   function autoFixMobileQc(scenes, media, appState) {
@@ -427,6 +466,7 @@
     extractVietnameseKeywords,
     isKeywordWord,
     deriveKeyLayoutForScene,
+    balanceVietnameseCaption2Line,
     runMobileTimelineQc,
     autoFixMobileQc,
   };

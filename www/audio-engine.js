@@ -153,55 +153,118 @@
   }
 
   const SFX_CATALOG = [
-    { id: 'pop', name: 'Pop (Hiện chữ)', duration: 0.18 },
-    { id: 'ding', name: 'Ding (Điểm cộng / Số liệu)', duration: 0.55 },
+    { id: 'pop', name: 'Pop (Hiện chữ)', duration: 0.16 },
+    { id: 'tick', name: 'Tick (Nhịp / Đếm số)', duration: 0.10 },
+    { id: 'ding', name: 'Ding (Điểm cộng / Số liệu)', duration: 0.58 },
     { id: 'cutlin', name: 'Cutlin (Nhấn thông số)', duration: 0.24 },
     { id: 'swish', name: 'Swish (Chuyển cảnh nhẹ)', duration: 0.36 },
-    { id: 'whoosh', name: 'Whoosh (Chuyển cảnh mạnh)', duration: 0.45 },
+    { id: 'whoosh', name: 'Whoosh (Chuyển cảnh mạnh)', duration: 0.44 },
+    { id: 'impact', name: 'Impact / Hit (Twist & Cao trào)', duration: 0.65 },
+    { id: 'stamp', name: 'Stamp (Đóng dấu chữ)', duration: 0.30 },
+    { id: 'riser', name: 'Riser (Tăng nhịp)', duration: 1.05 },
+    { id: 'camera', name: 'Camera Shutter', duration: 0.24 },
+    { id: 'glitch', name: 'Glitch / Scratch', duration: 0.26 },
+    { id: 'cash', name: 'Cash / Coin', duration: 0.58 },
+    { id: 'success', name: 'Success (Hoàn thành)', duration: 0.48 },
+    { id: 'fail', name: 'Fail / Wrong Soft', duration: 0.45 },
+    { id: 'heartbeat', name: 'Heartbeat (Hồi hộp)', duration: 0.68 },
+    { id: 'paper', name: 'Paper Flip', duration: 0.28 },
     { id: 'wrong_soft', name: 'Wrong Soft (Nhược điểm dịu tai)', duration: 0.42 },
     { id: 'ui_hint', name: 'UI Hint (Trích dẫn)', duration: 0.30 },
-    { id: 'riser', name: 'Riser (Tăng nhịp)', duration: 0.95 },
     { id: 'hit', name: 'Sub Bass Hit (Recap)', duration: 0.52 },
     { id: 'click', name: 'Tech Click', duration: 0.12 }
   ];
 
+  // VO-relative SFX auto-leveling table (capped at -4 dBFS / ~0.63 linear)
+  const VO_SFX_GAIN = { hit: 0.62, accent: 0.44, soft: 0.31, bed: 0.20, low: 0.14 };
+  const MAX_ONESHOT_TAIL_SEC = 1.6;
+
+  function resolveProceduralVoiceId(rawId) {
+    const k = String(rawId || 'pop').toLowerCase().trim().replace(/[\s-]+/g, '_');
+    const alias = {
+      popup: 'pop', appear: 'pop', bubble: 'pop', blip: 'pop', boop: 'pop', word: 'pop', bounce: 'pop',
+      clock: 'tick', timer: 'tick', countdown: 'tick', typing: 'tick', keyboard: 'tick', count: 'tick', click: 'tick',
+      swoosh: 'whoosh', swipe: 'whoosh', wipe: 'whoosh', transition: 'whoosh', flick: 'whoosh', zoom: 'whoosh', wind: 'whoosh',
+      punch: 'impact', boom: 'impact', thud: 'impact', bass_drop: 'impact', explosion: 'impact', thunder: 'impact', gong: 'impact', cinematic: 'impact', hit: 'impact',
+      slam: 'stamp', knock: 'stamp', door: 'stamp',
+      bell: 'ding', chime: 'ding', notification: 'ding', alert: 'ding', magic: 'ding', sparkle: 'ding', shine: 'ding', spark: 'ding',
+      rise: 'riser', buildup: 'riser', tension: 'riser', drum_roll: 'riser',
+      shutter: 'camera', photo: 'camera', mechanical: 'camera',
+      digital: 'glitch', tech: 'glitch', comedy_stop: 'glitch', scratch: 'glitch',
+      money: 'cash', coin: 'cash', kaching: 'cash',
+      correct: 'success', win: 'success', level_up: 'success', end: 'success',
+      wrong: 'fail', error: 'fail', buzzer: 'fail', wrong_soft: 'fail',
+      pulse: 'heartbeat', flip: 'paper', page: 'paper', newspaper: 'paper'
+    };
+    return alias[k] || (SFX_CATALOG.some((s) => s.id === k) ? k : 'pop');
+  }
+
   function synthesizeSfxSamples(sfxId, sampleRate = 22050) {
-    const meta = SFX_CATALOG.find((s) => s.id === sfxId) || SFX_CATALOG[0];
-    const len = Math.floor(meta.duration * sampleRate);
+    const voice = resolveProceduralVoiceId(sfxId);
+    const meta = SFX_CATALOG.find((s) => s.id === voice) || SFX_CATALOG[0];
+    const len = Math.floor(Math.min(MAX_ONESHOT_TAIL_SEC, meta.duration) * sampleRate);
     const buf = new Float32Array(len);
     for (let i = 0; i < len; i++) {
       const t = i / sampleRate, p = i / Math.max(1, len - 1);
-      const env = Math.min(1, p * 20) * Math.min(1, (1 - p) * 14);
+      const env = Math.min(1, p * 22) * Math.min(1, (1 - p) * 14);
       let v = 0;
-      if (sfxId === 'pop') {
+      if (voice === 'pop') {
         const freq = 540 * Math.exp(-16 * t) + 130;
         v = Math.sin(2 * Math.PI * freq * t) * Math.exp(-16 * t) * 0.85;
-      } else if (sfxId === 'ding') {
+      } else if (voice === 'tick') {
+        v = (Math.sin(2 * Math.PI * 2350 * t) * 0.65 + (Math.random() * 2 - 1) * 0.35) * Math.exp(-65 * t) * 0.82;
+      } else if (voice === 'ding') {
         v = (Math.sin(2 * Math.PI * 1046.5 * t) * 0.6 + Math.sin(2 * Math.PI * 1567.98 * t) * 0.35) * Math.exp(-5.2 * t) * 0.72;
-      } else if (sfxId === 'cutlin') {
+      } else if (voice === 'cutlin') {
         const sweep = 1200 * Math.exp(-12 * t) + 420;
         v = Math.sin(2 * Math.PI * sweep * t) * Math.exp(-11 * t) * 0.75;
-      } else if (sfxId === 'swish') {
+      } else if (voice === 'swish') {
         v = ((Math.random() * 2 - 1) * 0.4 + Math.sin(2 * Math.PI * (260 + 680 * p) * t) * 0.3) * Math.sin(Math.PI * p) * 0.62;
-      } else if (sfxId === 'whoosh') {
+      } else if (voice === 'whoosh') {
         v = ((Math.random() * 2 - 1) * 0.55 + Math.sin(2 * Math.PI * (160 + 920 * p) * t) * 0.35) * Math.sin(Math.PI * p) * 0.72;
-      } else if (sfxId === 'wrong_soft') {
-        const f = t < 0.19 ? 310 : 235;
-        v = (Math.sin(2 * Math.PI * f * t) * 0.65 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.25) * Math.exp(-5.5 * (t % 0.19)) * 0.55;
-      } else if (sfxId === 'ui_hint') {
+      } else if (voice === 'impact') {
+        const f = 120 * Math.exp(-9 * t) + 42;
+        v = (Math.sin(2 * Math.PI * f * t) * 0.88 + (Math.random() * 2 - 1) * Math.exp(-36 * t) * 0.45) * Math.exp(-4.8 * t);
+      } else if (voice === 'stamp') {
+        const f = 210 * Math.exp(-26 * t) + 68;
+        v = (Math.sin(2 * Math.PI * f * t) * 0.82 + (Math.random() * 2 - 1) * Math.exp(-55 * t) * 0.48) * Math.exp(-14 * t);
+      } else if (voice === 'camera') {
+        const e1 = Math.exp(-85 * t), e2 = t >= 0.075 ? Math.exp(-75 * (t - 0.075)) : 0;
+        v = ((Math.random() * 2 - 1) * 0.72 + Math.sin(2 * Math.PI * 1650 * t) * 0.32) * (e1 + 0.75 * e2);
+      } else if (voice === 'glitch') {
+        const stp = Math.floor(t * 50);
+        const f = [420, 1380, 260, 1920, 680][stp % 5];
+        v = ((Math.sin(2 * Math.PI * f * t) >= 0 ? 0.5 : -0.5) + (Math.random() * 2 - 1) * 0.3) * Math.exp(-7 * t);
+      } else if (voice === 'cash') {
+        const rattle = t < 0.11 ? (Math.random() * 2 - 1) * 0.45 * Math.exp(-30 * t) : 0;
+        const tb = Math.max(0, t - 0.075);
+        const bell = t >= 0.075 ? (Math.sin(2 * Math.PI * 1975 * tb) * 0.55 + Math.sin(2 * Math.PI * 2637 * tb) * 0.35) * Math.exp(-7.5 * tb) : 0;
+        v = rattle + bell;
+      } else if (voice === 'success') {
+        const notes = [[0, 523.25], [0.09, 659.25], [0.18, 783.99]];
+        for (const [ns, nf] of notes) {
+          if (t >= ns) v += Math.sin(2 * Math.PI * nf * (t - ns)) * Math.exp(-8.5 * (t - ns)) * 0.42;
+        }
+      } else if (voice === 'fail') {
+        const f = t < 0.2 ? 285 : 210;
+        v = (Math.sin(2 * Math.PI * f * t) * 0.65 + Math.sin(2 * Math.PI * f * 0.5 * t) * 0.25) * Math.exp(-5.0 * t) * 0.62;
+      } else if (voice === 'heartbeat') {
+        const b1 = Math.sin(2 * Math.PI * 58 * t) * Math.exp(-15 * t);
+        const b2 = t >= 0.22 ? Math.sin(2 * Math.PI * 52 * (t - 0.22)) * Math.exp(-13 * (t - 0.22)) * 0.85 : 0;
+        v = (b1 + b2) * 0.90;
+      } else if (voice === 'paper') {
+        v = (Math.random() * 2 - 1) * Math.sin(Math.PI * p) * (0.5 + 0.25 * Math.sin(2 * Math.PI * 16 * t)) * 0.62;
+      } else if (voice === 'ui_hint') {
         v = (Math.sin(2 * Math.PI * 740 * t) * 0.5 + Math.sin(2 * Math.PI * 987.77 * t) * 0.35) * Math.exp(-8 * t) * 0.55;
-      } else if (sfxId === 'riser') {
+      } else if (voice === 'riser') {
         const f = 140 + 1080 * p * p;
         v = (Math.sin(2 * Math.PI * f * t) * 0.55 + (Math.random() * 2 - 1) * 0.18 * p) * p * 0.68;
-      } else if (sfxId === 'hit') {
-        const f = 115 * Math.exp(-8 * t) + 38;
-        v = Math.sin(2 * Math.PI * f * t) * Math.exp(-5.2 * t) * 0.90;
       } else {
         v = Math.sin(2 * Math.PI * 1850 * t) * Math.exp(-40 * t) * 0.70;
       }
-      buf[i] = v * env;
+      buf[i] = Math.tanh(v * 1.1) * 0.78 * env;
     }
-    return { wavBytes: encodeWavPCM16(buf, sampleRate), samples: buf, sampleRate, duration: meta.duration };
+    return { wavBytes: encodeWavPCM16(buf, sampleRate), samples: buf, sampleRate, duration: len / sampleRate };
   }
 
   async function previewSfx(sfxId) {
@@ -230,6 +293,8 @@
     const chords = chordMap[style] || chordMap.tech;
     const beatSec = style === 'viral' ? 0.48 : (style === 'cinematic' ? 0.72 : 0.56);
     const speechZones = (scenes || []).filter((sc) => sc.subtitle && sc.subtitle.trim().length > 0).map((sc) => [sc.start, sc.start + sc.duration]);
+    const dropoutZones = (scenes || []).filter((sc) => sc.bgmDropout || sc.storyRole === 'twist').map((sc) => [Math.max(0, sc.start - 0.05), sc.start + 0.45]);
+    const outroLiftAt = dur >= 6 ? (dur - 2.4) : dur + 1;
     for (let i = 0; i < len; i++) {
       const t = i / sr;
       const chord = chords[Math.floor(t / (beatSec * 4)) % chords.length];
@@ -244,19 +309,27 @@
           if (t >= speechZones[z][0] && t <= speechZones[z][1]) { duck = 0.45; break; }
         }
       }
+      for (let d = 0; d < dropoutZones.length; d++) {
+        if (t >= dropoutZones[d][0] && t <= dropoutZones[d][1]) { duck = 0.04; break; }
+      }
+      if (t >= outroLiftAt) duck = Math.min(1.58, duck * 1.58);
       out[i] = (pad + pulse) * 0.40 * env * duck;
     }
-    return { wavBytes: encodeWavPCM16(out, sr), duration: dur };
+    return { wavBytes: encodeWavPCM16(out, sr), samples: out, duration: dur };
   }
 
-
   const MOB_ALIAS_MOTION = {
-    pop: 'word', ding: 'word', cutlin: 'word', click: 'word', ui_hint: 'word',
-    wrong_soft: 'end', swish: 'whoosh', whoosh: 'whoosh', swipe: 'whoosh', wipe: 'whoosh',
-    flick: 'whoosh', zoom: 'whoosh', riser: 'buildup', rise: 'buildup', buildup: 'buildup',
-    hit: 'impact', impact: 'impact', lock: 'impact', camera: 'mechanical', shutter: 'mechanical',
-    mechanical: 'mechanical', spark: 'spark', shine: 'shine', typing: 'typing', count: 'count',
-    clock: 'clock', bounce: 'bounce', cinematic: 'cinematic'
+    pop: 'word', popup: 'word', appear: 'word', ding: 'word', bell: 'word', chime: 'word', cutlin: 'word',
+    click: 'word', tick: 'word', ui_hint: 'word', wrong_soft: 'end', fail: 'end', wrong: 'end', buzzer: 'end',
+    success: 'end', correct: 'end', swish: 'whoosh', whoosh: 'whoosh', swoosh: 'whoosh', swipe: 'whoosh',
+    wipe: 'whoosh', flick: 'whoosh', zoom: 'whoosh', transition: 'whoosh', riser: 'buildup', rise: 'buildup',
+    tension: 'buildup', drum_roll: 'buildup', buildup: 'buildup', hit: 'impact', impact: 'impact', stamp: 'impact',
+    slam: 'impact', punch: 'impact', thud: 'impact', boom: 'impact', bass_drop: 'impact', thunder: 'impact',
+    gong: 'impact', lock: 'impact', camera: 'mechanical', shutter: 'mechanical', photo: 'mechanical',
+    mechanical: 'mechanical', spark: 'spark', shine: 'shine', magic: 'shine', typing: 'typing', keyboard: 'typing',
+    count: 'count', cash: 'count', money: 'count', coin: 'count', clock: 'clock', timer: 'clock',
+    bounce: 'bounce', cinematic: 'cinematic', heartbeat: 'cinematic', paper: 'roll', flip: 'roll',
+    glitch: 'glitch', comedy_stop: 'glitch', scratch: 'glitch', crowd: 'ambience', laugh: 'ambience', wind: 'ambience'
   };
 
   function measurePeakSec(samples, sr) {
@@ -503,13 +576,15 @@
         for (let i = 0; i < totalLen; i++) {
           const t = i / sr;
           const srcI = Math.floor(i * ratio) % bgmMono.length;
-          // Auto-duck BGM smoothly to 28% volume when an unmuted speech A-Roll scene is active
+          // Auto-duck BGM smoothly to 28% volume when unmuted speech A-Roll is active, 4% on twist dropout, +4dB outro lift!
           let duck = 1.0;
-          if (autoDuck) {
-            const activeSc = (scenes || []).find((sc) => t >= sc.start && t < sc.start + sc.duration);
-            if (activeSc && !activeSc.mute && activeSc.track !== 'b_roll') duck = 0.28;
+          const activeSc = (scenes || []).find((sc) => t >= sc.start && t < sc.start + sc.duration);
+          if (activeSc && (activeSc.bgmDropout || activeSc.storyRole === 'twist') && (t - activeSc.start) <= 0.45) {
+            duck = 0.04;
+          } else if (autoDuck && activeSc && !activeSc.mute && activeSc.track !== 'b_roll') {
+            duck = 0.28;
           }
-          // Smooth 0.35s fade-in and 0.8s fade-out at ends
+          if (dur >= 6 && t >= dur - 2.4) duck = Math.min(1.58, duck * 1.58);
           const env = Math.min(1, t / 0.35, Math.max(0, (dur - t) / 0.8));
           out[i] += bgmMono[srcI] * bgmVol * duck * env;
         }
@@ -523,7 +598,7 @@
       }
     }
 
-    // 2. Layer Peak-Aligned SFX with anti-repetition & edge fades
+    // 2. Layer Peak-Aligned VO-Relative SFX with 1.6s tail cap & edge fades
     let sfxPlaced = 0;
     if (wantSfx) {
       const used = {};
@@ -533,11 +608,12 @@
         const res = resolveMobileSfxSample(sc.sfx, state.personalSfx, used, sr);
         if (!res || !res.samples || !res.samples.length) continue;
         const ratio = res.sampleRate / sr;
-        const outLen = Math.max(1, Math.floor(res.samples.length / ratio));
+        const outLen = Math.max(1, Math.min(Math.floor(MAX_ONESHOT_TAIL_SEC * sr), Math.floor(res.samples.length / ratio)));
         const leadSec = peakOn ? Math.min(res.peakSec || 0, 0.72) : 0;
         const startSec = Math.max(0, (Number(sc.start) || 0) - leadSec);
         const startIdx = Math.floor(startSec * sr);
-        const gain = 0.44;
+        const lvl = String(sc.sfxLevel || (sc.storyRole === 'twist' ? 'hit' : 'accent')).toLowerCase();
+        const gain = VO_SFX_GAIN[lvl] || 0.44;
         for (let j = 0; j < outLen; j++) {
           const dstI = startIdx + j;
           if (dstI < 0 || dstI >= totalLen) continue;
@@ -562,13 +638,7 @@
     };
   }
 
-  /* ---- v3.6: Broadcast 5-Step Voice Polish WebAudio Chain ----
-   * 1. Highpass 80Hz (remove wind/AC rumble)
-   * 2. Warmth EQ (+1.5dB @ 180Hz)
-   * 3. Presence EQ (+2.0dB @ 3.2kHz)
-   * 4. Gentle de-harsh lowpass (14.5kHz)
-   * 5. Smooth vocal compressor (-20dB, ratio 2.5, attack 10ms, release 120ms)
-   */
+  /* ---- v3.6: Broadcast 5-Step Voice Polish WebAudio Chain ---- */
   function applyBroadcastVoiceChain(ctx, sourceNode, destNode) {
     if (!ctx || !sourceNode || !destNode) return sourceNode;
     const hp = ctx.createBiquadFilter();
@@ -588,7 +658,7 @@
     comp.attack.value = 0.01; comp.release.value = 0.12;
 
     const makeup = ctx.createGain();
-    makeup.gain.value = 1.12; // ~+1dB broadcast makeup
+    makeup.gain.value = 1.12;
 
     sourceNode.connect(hp);
     hp.connect(warm);
@@ -600,10 +670,45 @@
     return makeup;
   }
 
+  /* ---- v3.9 (C5): Real-time Vocal / BGM Isolation Chain ----
+   * Isolates human speech (120Hz-3.8kHz bandpass focus + center mono fold + vocal presence + gentle de-noise comp)
+   * suppressing low bass rumble and high musical shimmer cleanly in both Preview & Export.
+   */
+  function applyVoiceIsolationChain(ctx, sourceNode, destNode) {
+    if (!ctx || !sourceNode || !destNode) return sourceNode;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 120; hp.Q.value = 0.85;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 3800; lp.Q.value = 0.8;
+
+    const pres = ctx.createBiquadFilter();
+    pres.type = 'peaking'; pres.frequency.value = 2400; pres.Q.value = 1.2; pres.gain.value = 2.6;
+
+    const mudCut = ctx.createBiquadFilter();
+    mudCut.type = 'peaking'; mudCut.frequency.value = 340; mudCut.Q.value = 1.1; mudCut.gain.value = -2.2;
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -22; comp.knee.value = 10; comp.ratio.value = 3.2;
+    comp.attack.value = 0.008; comp.release.value = 0.10;
+
+    const makeup = ctx.createGain();
+    makeup.gain.value = 1.18;
+
+    sourceNode.connect(hp);
+    hp.connect(mudCut);
+    mudCut.connect(pres);
+    pres.connect(lp);
+    lp.connect(comp);
+    comp.connect(makeup);
+    makeup.connect(destNode);
+    return makeup;
+  }
+
   EditorLo.AudioEngine = {
-    SFX_CATALOG, ensureAudioContext, applyEdgeFades30ms, encodeWavPCM16,
+    SFX_CATALOG, VO_SFX_GAIN, resolveProceduralVoiceId, ensureAudioContext, applyEdgeFades30ms, encodeWavPCM16,
     analyzeMediaAudio, synthesizeSfxSamples, previewSfx, synthesizeFlowBgm,
     measurePeakSec, importPersonalSfxFiles, resolveMobileSfxSample, mixMobileSfxStemWav,
-    extractSpeechAudioForGemini, buildMasterBgmSfxWav, applyBroadcastVoiceChain
+    extractSpeechAudioForGemini, buildMasterBgmSfxWav, applyBroadcastVoiceChain, applyVoiceIsolationChain
   };
 })(window);

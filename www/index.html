@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Editor Lỏ v3.8 Mobile</title>
+  <title>Editor Lỏ v3.9 Mobile</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
         <img src="./icons/icon-192.png" alt="EL" />
         <div class="brand-stack">
           <span class="brand-title">Editor Lỏ</span>
-          <span class="brand-sub"><span class="ver-pill">v3.8</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
+          <span class="brand-sub"><span class="ver-pill">v3.9</span> · <span class="hw-pill" id="engineBadge">Web HD</span></span>
         </div>
       </div>
       <div class="topbar-actions">
@@ -50,11 +50,12 @@
           <div class="hero-drop-sub" id="lblPickerHint">Chọn nhiều video / ảnh để AI tự lọc cảnh đẹp &amp; cắt nhịp</div>
         </div>
 
-        <!-- Loaded Media Filmstrip Tray (hidden until >=1 clip loaded to avoid redundant + Them button) -->
+        <!-- Loaded Media Filmstrip Tray -->
         <div class="media-tray is-empty" id="mediaTray">
           <div class="tray-head">
             <span class="sec-label">Nguồn quay <span id="lblMediaCount">(0)</span></span>
             <div class="row">
+              <button class="btn btn-sm" id="btnFetchStockBrollMob">Kho B-Roll</button>
               <button class="btn btn-sm" id="btnAddMedia">+ Thêm</button>
               <button class="btn btn-sm btn-ghost" id="btnClearMedia" style="display:none;">Xóa hết</button>
             </div>
@@ -374,6 +375,7 @@
 
       <div class="feat-tags" id="exportFeatTags"></div>
       <label class="check-row"><input type="checkbox" id="chkBurnSub" checked /><span>Đốt phụ đề lên video xuất</span></label>
+      <label class="check-row"><input type="checkbox" id="chkDualNoSfxMob" /><span>Xuất thêm bản không SFX (_no_sfx.mp4)</span></label>
 
       <div class="prog-wrap" id="exportProgWrap">
         <div class="row" style="justify-content:space-between;">
@@ -386,6 +388,7 @@
       <button class="btn btn-emerald btn-block" id="btnExportMain">Xuất Video 1080p → Mở CapCut</button>
 
       <div class="row" style="flex-wrap:wrap;gap:6px;">
+        <button class="btn btn-sm" style="flex:1;" id="btnExportNoSfxOnly">Xuất không SFX</button>
         <button class="btn btn-sm" style="flex:1;" id="btnOpenCapCut">Mở CapCut</button>
         <button class="btn btn-sm" style="flex:1;" id="btnExportSrt">Xuất .SRT</button>
         <button class="btn btn-sm" style="flex:1;" id="btnExportPcZip">CapCut PC</button>
@@ -412,6 +415,16 @@
         <button class="btn btn-sm" id="btnFetchModels">Nạp model</button>
       </div>
       <div class="sub-text" id="lblModelHint">Ưu tiên: Pro mới nhất → Flash → Flash-Lite.</div>
+      <div class="row" style="gap:6px;">
+        <div style="flex:1;">
+          <div class="sub-text" style="margin-bottom:3px;">Pexels Key (B-Roll)</div>
+          <input class="inp" type="password" id="inputPexelsKeyMob" placeholder="Tùy chọn miễn phí" />
+        </div>
+        <div style="flex:1;">
+          <div class="sub-text" style="margin-bottom:3px;">Pixabay Key (B-Roll)</div>
+          <input class="inp" type="password" id="inputPixabayKeyMob" placeholder="Tùy chọn miễn phí" />
+        </div>
+      </div>
       <div>
         <div class="sub-text" style="margin-bottom:4px;">Từ điển thuật ngữ riêng</div>
         <input class="inp" id="inputDict" placeholder="Vd: Sony ZV-1, CapCut, S-Log3, Editor Lỏ" />
@@ -424,20 +437,34 @@
     </div>
   </div>
 
-  <!-- SHEET 2: COLOR & LUT -->
+  <!-- SHEET 2: COLOR, SKIN SMOOTH, SPLIT 9:16 & 3-OPTION MATCH -->
   <div class="sheet-bg" id="sheetColor">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <div class="card-title">Màu phim &amp; Bộ lọc LUT</div>
+        <div class="card-title">Màu phim, Bố cục &amp; Làm mịn da</div>
         <button class="btn btn-sm btn-ghost" data-close-sheet>Xong</button>
       </div>
-      <div class="row">
-        <button class="btn btn-sm btn-primary" style="flex:1;" id="btnAutoGrade">✨ Cân màu tự động</button>
+      <div class="row" style="flex-wrap:wrap;gap:6px;">
+        <button class="btn btn-sm btn-primary" style="flex:1;" id="btnAutoGrade">✨ Cân màu</button>
+        <button class="btn btn-sm" style="flex:1;" id="btnMatchColorRefMob">🎨 Match 3 màu</button>
         <button class="btn btn-sm" id="btnImportCube">+ .cube</button>
         <button class="btn btn-sm btn-ghost" id="btnResetColor">Đặt lại</button>
         <input type="file" id="fileInputCube" accept=".cube" hidden />
+        <input type="file" id="fileInputColorRefMob" accept="image/*" hidden />
       </div>
+      <div id="colorMatchMobWrap" style="display:none;">
+        <div class="sub-text" id="lblColorMatchMob" style="margin-top:4px;">Chọn 1 trong 3 tông khớp ảnh mẫu (không cần LUT):</div>
+        <div class="cm-mob-grid" id="colorMatchMobGrid"></div>
+      </div>
+      <div class="row" style="gap:6px;align-items:center;">
+        <span class="sub-text" style="white-space:nowrap;">Bố cục 9:16:</span>
+        <select id="selLayoutModeMob" style="flex:1;padding:6px 8px;font-size:12px;">
+          <option value="fullscreen">Toàn màn hình</option>
+          <option value="split_916">Chia đôi 9:16 (B-Roll trên + Host dưới)</option>
+        </select>
+      </div>
+      <label class="check-row"><input type="checkbox" id="chkSkinSmoothMob" /><span>Làm mịn da nhẹ (tự nhiên, giữ nét mắt/tóc)</span></label>
       <div class="pill-row" id="lutPresetPills"></div>
       <div class="slider-row"><span>Sáng</span><input type="range" id="rngExp" min="-100" max="100" value="0" /><span id="valExp">0</span></div>
       <div class="slider-row"><span>Tương phản</span><input type="range" id="rngCon" min="-50" max="60" value="0" /><span id="valCon">0</span></div>
@@ -447,12 +474,12 @@
     </div>
   </div>
 
-  <!-- SHEET 3: AUDIO, BGM, BEAT-SYNC & SFX -->
+  <!-- SHEET 3: AUDIO, BGM, VOCAL ISOLATION, BEAT-SYNC & SFX -->
   <div class="sheet-bg" id="sheetAudio">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <div class="card-title">Nhạc nền &amp; Hiệu ứng SFX</div>
+        <div class="card-title">Nhạc nền, Tách giọng &amp; SFX</div>
         <button class="btn btn-sm btn-ghost" data-close-sheet>Xong</button>
       </div>
       <div class="sub-text" id="lblAudioBgmStatus">Chưa chọn nhạc nền.</div>
@@ -461,10 +488,11 @@
         <button class="btn btn-sm" style="flex:1;" id="btnApplyBeatSyncNow">Cắt khớp nhịp</button>
       </div>
       <div class="slider-row"><span>Âm lượng</span><input type="range" id="rngBgmVol" min="5" max="80" value="32" /><span id="valBgmVol">32%</span></div>
-      <label class="check-row"><input type="checkbox" id="chkBgmAutoDuck" checked /><span>Tự hạ nhỏ nhạc khi có lời thoại</span></label>
-      <label class="check-row"><input type="checkbox" id="chkAudioSfxPeak" checked /><span>Canh SFX theo đỉnh sóng âm</span></label>
+      <label class="check-row"><input type="checkbox" id="chkBgmAutoDuck" checked /><span>Tự hạ nhỏ nhạc khi có lời thoại (+4dB outro lift)</span></label>
+      <label class="check-row"><input type="checkbox" id="chkVoiceIsolateMob" /><span>Lọc tách giọng nói / giảm nhạc nền (120Hz-3.8kHz)</span></label>
+      <label class="check-row"><input type="checkbox" id="chkAudioSfxPeak" checked /><span>Canh SFX theo đỉnh sóng âm (29 nhóm tự cân mức)</span></label>
       <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
-        <div class="sub-text" id="lblAudioSfxStatus">Kho SFX cá nhân: 0 mẫu.</div>
+        <div class="sub-text" id="lblAudioSfxStatus">Kho SFX cá nhân: 0 mẫu (tự dùng 14 tiếng tổng hợp sẵn).</div>
         <div class="row">
           <button class="btn btn-sm" style="flex:1;" id="btnAudioImportSfx">+ Nhập SFX</button>
           <button class="btn btn-sm" style="flex:1;" id="btnAudioExportSfx">Xuất .wav</button>

@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = 'editor_lo_mobile_v3_2';
   const SAVED_PROJ_KEY = 'editor_lo_saved_projects_v3_2';
-  const PWA_APP_VERSION = '3.8.0';
+  const PWA_APP_VERSION = '3.9.0';
   const PWA_BUILD_KEY = 'editor_lo_pwa_build_v3_2';
   const REMOTE_VERSION_URL = 'https://mintanmedia-cyber.github.io/editor-l-mobile-ver/version.json';
   const REMOTE_RELEASE_API = 'https://api.github.com/repos/mintanmedia-cyber/editor-l-mobile-ver/releases/latest';
@@ -28,6 +28,10 @@
     mainKey: '',
     sfxMode: 'auto',
     enableSfx: true,
+    dualNoSfx: false,
+    layoutMode: 'fullscreen',
+    skinSmooth: false,
+    voiceIsolate: false,
     enableBgm: false,
     autoBeatCut: true,
     bgmVolume: 0.32,
@@ -44,6 +48,8 @@
     exportQuality: '1080p',
     geminiApiKey: '',
     geminiModel: 'gemini-2.5-pro',
+    pexelsApiKey: '',
+    pixabayApiKey: '',
     fetchedModelIds: [],
     whisperDict: '',
     refBlueprint: null,
@@ -116,14 +122,17 @@
         theme: state.theme, projectName: state.projectName, aspect: state.aspect,
         themePackId: state.themePackId, noScriptMode: state.noScriptMode,
         captionMode: state.captionMode, keyLayout: state.keyLayout, mainKey: state.mainKey,
-        sfxMode: state.sfxMode, enableBgm: state.enableBgm,
+        sfxMode: state.sfxMode, dualNoSfx: state.dualNoSfx, layoutMode: state.layoutMode,
+        skinSmooth: state.skinSmooth, voiceIsolate: state.voiceIsolate,
+        enableBgm: state.enableBgm,
         autoBeatCut: state.autoBeatCut, bgmVolume: state.bgmVolume, bgmAutoDuck: state.bgmAutoDuck,
         sendAudioToAi: state.sendAudioToAi, autoCutSilence: state.autoCutSilence,
         voiceClean: state.voiceClean, muteOriginalAudio: state.muteOriginalAudio,
         judge2Pass: state.judge2Pass, sfxPeakAlign: state.sfxPeakAlign,
         safeZone916: state.safeZone916, burnSubMobile: state.burnSubMobile,
         exportQuality: state.exportQuality, geminiApiKey: state.geminiApiKey,
-        geminiModel: state.geminiModel, fetchedModelIds: state.fetchedModelIds,
+        geminiModel: state.geminiModel, pexelsApiKey: state.pexelsApiKey, pixabayApiKey: state.pixabayApiKey,
+        fetchedModelIds: state.fetchedModelIds,
         whisperDict: state.whisperDict, remoteUrl: state.remoteUrl, refBlueprint: state.refBlueprint
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -239,6 +248,12 @@
     $('chkSendAudioToAi').checked = state.sendAudioToAi !== false;
     $('chkJudge2Pass').checked = Boolean(state.judge2Pass);
     $('chkBurnSub').checked = Boolean(state.burnSubMobile);
+    if ($('chkDualNoSfxMob')) $('chkDualNoSfxMob').checked = Boolean(state.dualNoSfx);
+    if ($('selLayoutModeMob')) $('selLayoutModeMob').value = state.layoutMode || 'fullscreen';
+    if ($('chkSkinSmoothMob')) $('chkSkinSmoothMob').checked = Boolean(state.skinSmooth);
+    if ($('chkVoiceIsolateMob')) $('chkVoiceIsolateMob').checked = Boolean(state.voiceIsolate);
+    if ($('inputPexelsKeyMob')) $('inputPexelsKeyMob').value = state.pexelsApiKey || '';
+    if ($('inputPixabayKeyMob')) $('inputPixabayKeyMob').value = state.pixabayApiKey || '';
     $('selectExportQuality').value = state.exportQuality || '1080p';
     $('btnExportMain').textContent = `Xuất Video ${state.exportQuality || '1080p'} → Mở CapCut`;
     $('inputApiKey').value = state.geminiApiKey || '';
@@ -969,10 +984,14 @@
 
     const isPort = cw < ch;
     const isBig = ['hook_title', 'chapter_title', 'price_highlight'].includes(activeRole);
-    const fontSize = Math.round(isPort ? (isBig ? cw * 0.068 : cw * 0.052) : (isBig ? ch * 0.082 : ch * 0.062));
+    const fontSize = Math.round(isPort ? (isBig ? cw * 0.066 : cw * 0.050) : (isBig ? ch * 0.080 : ch * 0.060));
     const kwHelper = EditorLo.EditorialQC && EditorLo.EditorialQC.isKeywordWord;
+    const viFont = `800 ${fontSize}px "BeVietnamPro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    // Honor 9:16 TikTok/Reels safe area (6% left + 11% right UI column => shift center slightly left)
+    const safeCenterX = isPort ? cw * 0.475 : cw * 0.50;
+    const safeMaxW = isPort ? cw * 0.80 : cw * 0.86;
 
-    // v3.6 Karaoke Word-by-Word + Keyword Highlighting (#FFD60A keywords, #38BDF8 active spoken word)
+    // v3.9 Karaoke Word-by-Word + Keyword Highlighting (#FFD60A keywords, #38BDF8 active spoken word)
     if (state.captionMode === 'karaoke_word' && !isBig) {
       const allWords = activeTxt.split(/\s+/).filter(Boolean);
       if (allWords.length) {
@@ -984,23 +1003,23 @@
         const relActive = activeIdx - pageStart;
 
         ctx.save();
-        ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        ctx.font = viFont;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         const spaceW = ctx.measureText(' ').width;
         const widths = pageWords.map((w) => ctx.measureText(w.toUpperCase()).width);
-        const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, pageWords.length - 1);
-        const cy = isPort ? ch * 0.67 : ch * 0.84;
-        const padX = fontSize * 0.55, padY = fontSize * 0.34;
-        const rx = (cw - totalW) / 2 - padX, ry = cy - fontSize * 0.65 - padY;
-        const rw = totalW + padX * 2, rh = fontSize * 1.3 + padY * 2;
+        const totalW = Math.min(safeMaxW, widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, pageWords.length - 1));
+        const cy = isPort ? ch * 0.69 : ch * 0.84;
+        const padX = fontSize * 0.52, padY = fontSize * 0.34;
+        const rx = safeCenterX - totalW / 2 - padX, ry = cy - fontSize * 0.66 - padY;
+        const rw = totalW + padX * 2, rh = fontSize * 1.32 + padY * 2;
         ctx.fillStyle = 'rgba(9, 11, 16, 0.82)';
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fontSize * 0.32);
         else ctx.rect(rx, ry, rw, rh);
         ctx.fill();
 
-        let xCur = (cw - totalW) / 2;
+        let xCur = safeCenterX - totalW / 2;
         ctx.lineWidth = Math.max(3, fontSize * 0.12);
         ctx.strokeStyle = '#000000';
         pageWords.forEach((wd, wi) => {
@@ -1023,28 +1042,45 @@
       if (hit) txt = hit.text;
     }
     ctx.save();
-    ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.font = viFont;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
 
-    const maxW = cw * 0.84;
-    const words = txt.split(/\s+/);
-    const lines = [];
-    let cur = '';
-    for (const w of words) {
-      const test = cur ? cur + ' ' + w : w;
-      if (ctx.measureText(test).width <= maxW) cur = test;
-      else { if (cur) lines.push(cur); cur = w; }
+    // Balanced 2-line orphan-free Vietnamese wrap (never 1 lone word on line 2!)
+    let capped = [];
+    if (EditorLo.EditorialQC && typeof EditorLo.EditorialQC.balanceVietnameseCaption2Line === 'function') {
+      capped = EditorLo.EditorialQC.balanceVietnameseCaption2Line(txt, isPort ? 22 : 36);
     }
-    if (cur) lines.push(cur);
-    const capped = lines.slice(0, 3);
-    const lh = fontSize * 1.28, bh = capped.length * lh;
-    const mw = capped.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
-    const cy = isBig ? (isPort ? ch * 0.24 : ch * 0.22) : (isPort ? ch * 0.67 : ch * 0.84);
+    if (!capped.length || capped.some((ln) => ctx.measureText(ln).width > safeMaxW)) {
+      const words = txt.split(/\s+/).filter(Boolean);
+      const lines = [];
+      let cur = '';
+      for (const w of words) {
+        const test = cur ? cur + ' ' + w : w;
+        if (ctx.measureText(test).width <= safeMaxW) cur = test;
+        else { if (cur) lines.push(cur); cur = w; }
+      }
+      if (cur) lines.push(cur);
+      // Prevent lone 1-word orphan on last line
+      if (lines.length >= 2) {
+        const lastW = lines[lines.length - 1].split(/\s+/);
+        const prevW = lines[lines.length - 2].split(/\s+/);
+        if (lastW.length === 1 && prevW.length >= 3) {
+          lastW.unshift(prevW.pop());
+          lines[lines.length - 2] = prevW.join(' ');
+          lines[lines.length - 1] = lastW.join(' ');
+        }
+      }
+      capped = lines.slice(0, 2);
+    }
 
-    const padX = fontSize * 0.55, padY = fontSize * 0.30;
-    const rx = (cw - mw) / 2 - padX, ry = cy - bh / 2 - padY, rw = mw + padX * 2, rh = bh + padY * 2;
-    ctx.fillStyle = 'rgba(9, 11, 16, 0.78)';
+    const lh = fontSize * 1.32, bh = capped.length * lh;
+    const mw = capped.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
+    const cy = isBig ? (isPort ? ch * 0.21 : ch * 0.20) : (isPort ? ch * 0.69 : ch * 0.84);
+
+    const padX = fontSize * 0.52, padY = fontSize * 0.30;
+    const rx = safeCenterX - mw / 2 - padX, ry = cy - bh / 2 - padY, rw = mw + padX * 2, rh = bh + padY * 2;
+    ctx.fillStyle = 'rgba(9, 11, 16, 0.80)';
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, fontSize * 0.32);
     else ctx.rect(rx, ry, rw, rh);
@@ -1057,7 +1093,7 @@
       const y = (cy - bh / 2) + (idx + 0.5) * lh;
       const lWords = ln.split(/\s+/).filter(Boolean);
       const lTotal = lWords.reduce((s, w, wi) => s + ctx.measureText(w).width + (wi ? spaceW : 0), 0);
-      let xCur = (cw - lTotal) / 2;
+      let xCur = safeCenterX - lTotal / 2;
       lWords.forEach((wd) => {
         const isKw = !isBig && kwHelper ? kwHelper(wd, activeTxt, sc.keywords) : false;
         ctx.fillStyle = isBig || isKw ? '#FFD60A' : '#ffffff';
@@ -1069,11 +1105,93 @@
     ctx.restore();
   }
 
-  function renderSceneToCanvas(targetCanvas, srcEl, sc, currentT, includeSubtitles = true) {
+  let _splitTempCanvas = null;
+  let _smoothTempCanvas = null;
+
+  function _drawCoverIntoRect(ctx, el, dx, dy, dw, dh, zoom = 1.0) {
+    const sw = el.videoWidth || el.naturalWidth || el.width || dw;
+    const sh = el.videoHeight || el.naturalHeight || el.height || dh;
+    if (!sw || !sh) return;
+    const sc = Math.max(dw / sw, dh / sh) * Math.max(1.0, zoom);
+    const rw = sw * sc, rh = sh * sc;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx, dy, dw, dh);
+    ctx.clip();
+    ctx.drawImage(el, dx + (dw - rw) / 2, dy + (dh - rh) / 2, rw, rh);
+    ctx.restore();
+  }
+
+  function renderSceneToCanvas(targetCanvas, srcEl, sc, currentT, includeSubtitles = true, splitBotEl = null) {
     const ctx = targetCanvas.getContext('2d');
+    const cw = targetCanvas.width, ch = targetCanvas.height;
     const zoom = sc ? (sc.zoom || 1.0) : 1.0;
-    EditorLo.ColorLutEngine.renderGradedFrame(targetCanvas, srcEl, state.colorGrade, state.bypassColor, zoom, 'cover');
-    if (includeSubtitles && sc) drawSubtitleOverlay(ctx, targetCanvas.width, targetCanvas.height, sc, currentT);
+
+    // v3.9 Split-Screen 9:16 layout: top 50% = B-Roll, bottom 50% = A-Roll speaker + crisp 4px divider!
+    const useSplit = Boolean(
+      state.layoutMode === 'split_916'
+      && state.aspect === '9:16'
+      && ch > cw
+      && sc
+      && sc.track === 'b_roll'
+    );
+    if (useSplit) {
+      const halfH = Math.round(ch / 2);
+      if (!_splitTempCanvas) _splitTempCanvas = document.createElement('canvas');
+      if (_splitTempCanvas.width !== cw || _splitTempCanvas.height !== ch) {
+        _splitTempCanvas.width = cw; _splitTempCanvas.height = ch;
+      }
+      const sctx = _splitTempCanvas.getContext('2d');
+      sctx.fillStyle = '#07080b';
+      sctx.fillRect(0, 0, cw, ch);
+      _drawCoverIntoRect(sctx, srcEl, 0, 0, cw, halfH, zoom);
+
+      let botEl = splitBotEl;
+      if (!botEl && sc.audioMediaId) {
+        const aMed = state.media.find((m) => m.id === sc.audioMediaId);
+        if (aMed) {
+          if (aMed.type === 'image' && aMed.imgEl) botEl = aMed.imgEl;
+          else if (aMed._thumbImg && aMed._thumbImg.complete && aMed._thumbImg.naturalWidth > 0) botEl = aMed._thumbImg;
+          else if (aMed.thumbUrl || aMed.thumb) {
+            if (!aMed._thumbImg) {
+              const ti = new Image();
+              ti.onload = () => { if (state.activeView === 'edit') drawCurrentFrame(); };
+              ti.src = aMed.thumbUrl || aMed.thumb;
+              aMed._thumbImg = ti;
+            }
+          }
+        }
+      }
+      if (botEl) {
+        _drawCoverIntoRect(sctx, botEl, 0, halfH, cw, ch - halfH, 1.0);
+      } else {
+        _drawCoverIntoRect(sctx, srcEl, 0, halfH, cw, ch - halfH, 1.08);
+      }
+      sctx.fillStyle = 'rgba(0, 0, 0, 0.88)';
+      sctx.fillRect(0, halfH - 2, cw, 4);
+      EditorLo.ColorLutEngine.renderGradedFrame(targetCanvas, _splitTempCanvas, state.colorGrade, state.bypassColor, 1.0, 'cover');
+    } else {
+      EditorLo.ColorLutEngine.renderGradedFrame(targetCanvas, srcEl, state.colorGrade, state.bypassColor, zoom, 'cover');
+    }
+
+    // v3.9 (C5) Subtle natural skin-preserving smoothing pass (never plastic!)
+    if (state.skinSmooth && !state.bypassColor) {
+      if (!_smoothTempCanvas) _smoothTempCanvas = document.createElement('canvas');
+      if (_smoothTempCanvas.width !== cw || _smoothTempCanvas.height !== ch) {
+        _smoothTempCanvas.width = cw; _smoothTempCanvas.height = ch;
+      }
+      const smCtx = _smoothTempCanvas.getContext('2d');
+      smCtx.save();
+      smCtx.filter = 'blur(1.2px) brightness(1.02)';
+      smCtx.drawImage(targetCanvas, 0, 0);
+      smCtx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.24;
+      ctx.drawImage(_smoothTempCanvas, 0, 0);
+      ctx.restore();
+    }
+
+    if (includeSubtitles && sc) drawSubtitleOverlay(ctx, cw, ch, sc, currentT);
   }
 
   function drawCurrentFrame() {
@@ -1083,7 +1201,7 @@
     if (!media) {
       ctx.fillStyle = '#07080b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = '#64748b'; ctx.font = '600 16px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('Chưa có video — vào tab Dựng để bắt đầu', canvas.width / 2, canvas.height / 2);
+      ctx.fillText('Chưa có video - vào tab Dựng để bắt đầu', canvas.width / 2, canvas.height / 2);
       return;
     }
     let srcEl = media.type === 'image' ? media.imgEl : (vid.readyState >= 2 && vid.videoWidth > 0 ? vid : null);
@@ -1111,11 +1229,35 @@
       ctx.fillStyle = '#0b0c10'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       if (sc) drawSubtitleOverlay(ctx, canvas.width, canvas.height, sc, state.playhead);
     }
+    // v3.9 Upgraded 9:16 Safe-Zone HUD (8% top, 22% bottom, 11% right TikTok UI column, 6% left)
     if (state.safeZone916 && state.aspect === '9:16') {
+      const cw = canvas.width, ch = canvas.height;
+      const topH = Math.round(ch * 0.08);
+      const botH = Math.round(ch * 0.22);
+      const leftW = Math.round(cw * 0.06);
+      const rightW = Math.round(cw * 0.11);
       ctx.save();
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
-      ctx.setLineDash([6, 6]);
-      ctx.strokeRect(canvas.width * 0.06, canvas.height * 0.12, canvas.width * 0.88, canvas.height * 0.62);
+      ctx.fillStyle = 'rgba(255, 69, 58, 0.22)';
+      ctx.fillRect(0, 0, cw, topH);
+      ctx.fillRect(0, ch - botH, cw, botH);
+      ctx.fillRect(0, topH, leftW, ch - topH - botH);
+      ctx.fillRect(cw - rightW, topH, rightW, ch - topH - botH);
+      ctx.strokeStyle = 'rgba(255, 105, 97, 0.78)';
+      ctx.lineWidth = Math.max(1.5, cw * 0.003);
+      ctx.setLineDash([7, 5]);
+      ctx.strokeRect(leftW, topH, cw - leftW - rightW, ch - topH - botH);
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+      ctx.font = `700 ${Math.max(10, Math.round(cw * 0.024))}px "BeVietnamPro", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('8% TOP', cw / 2, topH / 2);
+      ctx.fillText('22% CAPTION / CTA', cw / 2, ch - botH / 2);
+      ctx.save();
+      ctx.translate(cw - rightW / 2, ch * 0.45);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillText('11% UI', 0, 0);
+      ctx.restore();
       ctx.restore();
     }
   }
@@ -1392,12 +1534,87 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  function applyTimestampFeedbackMobile(scenes, rawCmd) {
+    const list = Array.isArray(scenes) ? scenes.map((s) => ({ ...s })) : [];
+    const cmd = String(rawCmd || '').trim();
+    const low = cmd.toLowerCase();
+    if (!list.length || !cmd) return { matched: false, ok: false };
+
+    let targetIdx = -1;
+    const mSc = low.match(/(?:cảnh|canh|scene)\s*#?(\d+)/);
+    const mSec = low.match(/(?:giây|giay|sec)\s*(\d+(?:[.,]\d+)?)/);
+    if (mSc) {
+      targetIdx = parseInt(mSc[1], 10) - 1;
+    } else if (mSec) {
+      const tSec = parseFloat(mSec[1].replace(',', '.'));
+      targetIdx = list.findIndex((s) => tSec >= Number(s.start || 0) && tSec < Number(s.start || 0) + Number(s.duration || 0));
+    } else {
+      return { matched: false, ok: false };
+    }
+    if (targetIdx < 0 || targetIdx >= list.length) {
+      return { matched: true, ok: false, reply: 'Không tìm thấy cảnh tương ứng trên Timeline.' };
+    }
+
+    const sc = list[targetIdx];
+    let reply = '';
+    if (/(?:xóa|xoa|bỏ|delete|remove)/.test(low)) {
+      if (sc.locked) return { matched: true, ok: false, reply: `Cảnh #${targetIdx + 1} đang khóa.` };
+      list.splice(targetIdx, 1);
+      reply = `Đã xóa Cảnh #${targetIdx + 1} và dồn khít Timeline.`;
+    } else if (/(?:cắt|cat|rút|rut|trim)/.test(low)) {
+      const mAmt = low.match(/(?:bớt|bot|rút|rut|giảm|giam|trim)\s*(\d+(?:[.,]\d+)?)\s*(?:s|giây|giay)?/);
+      const trimSec = mAmt ? parseFloat(mAmt[1].replace(',', '.')) : 1.0;
+      const oldDur = Number(sc.duration || 1.5);
+      const newDur = Number(Math.max(0.45, oldDur - trimSec).toFixed(2));
+      sc.duration = newDur;
+      reply = `Đã cắt bớt ${(oldDur - newDur).toFixed(1)}s khỏi Cảnh #${targetIdx + 1} (còn ${newDur}s).`;
+    } else if (/(?:đổi chữ|doi chu|sửa chữ|sua chu)/.test(low)) {
+      const mTxt = cmd.match(/(?:đổi chữ|doi chu|sửa chữ|sua chu)\s+(.+)$/i);
+      if (!mTxt) return { matched: true, ok: false, reply: 'Hãy ghi nội dung chữ mới sau "đổi chữ".' };
+      const newSub = mTxt[1].trim().replace(/^["']|["']$/g, '');
+      sc.subtitle = newSub;
+      reply = `Đã đổi chữ Cảnh #${targetIdx + 1} thành: "${newSub}"`;
+    } else {
+      return { matched: false, ok: false };
+    }
+
+    // Repack start times contiguously
+    let cur = 0;
+    for (const s of list) {
+      s.start = Number(cur.toFixed(2));
+      cur += Math.max(0.4, Number(s.duration) || 1.0);
+    }
+    return { matched: true, ok: true, scenes: list, reply, focusStart: list[Math.min(targetIdx, Math.max(0, list.length - 1))]?.start || 0 };
+  }
+  EditorLo.applyTimestampFeedbackMobile = applyTimestampFeedbackMobile;
+
   async function sendChatCommand(rawIn) {
     const txt = String(rawIn || $('inputChat').value || '').trim();
     if (!txt) return;
     $('inputChat').value = '';
     state.chatLog.push({ role: 'user', text: txt });
     renderChatLog();
+
+    // v3.9 Instant structured timestamped feedback ("Cảnh 2 cắt bớt 1s", "Cảnh 3 xóa", "Cảnh 1 đổi chữ ...", "Giây 5 xóa cảnh")
+    if (state.scenes.length) {
+      const fb = applyTimestampFeedbackMobile(state.scenes, txt);
+      if (fb.matched) {
+        if (fb.ok) {
+          pushUndo('Trước lệnh: ' + txt.slice(0, 20));
+          state.scenes = fb.scenes;
+          state.playhead = Math.min(fb.focusStart || 0, getTotalDuration());
+          renderSceneList();
+          syncVideoSourceAndDraw(true);
+          if (EditorLo.EditorialQC && $('mobileQcBar') && $('mobileQcBar').style.display === 'flex') {
+            renderMobileQcBar(EditorLo.EditorialQC.runMobileTimelineQc(state.scenes, state.media, state));
+          }
+          toast(fb.reply);
+        }
+        state.chatLog.push({ role: 'ai', text: fb.reply });
+        renderChatLog();
+        return;
+      }
+    }
 
     if (state.geminiApiKey.trim().length > 10 && state.scenes.length && EditorLo.AIAgent) {
       state.chatLog.push({ role: 'ai', text: `AI Agent (${state.geminiModel}) đang sửa timeline...` });
@@ -1414,7 +1631,7 @@
         toast('AI Agent đã sửa xong Timeline!');
         return;
       } catch (err) {
-        state.chatLog[state.chatLog.length - 1] = { role: 'ai', text: `Gemini lỗi (${err.message.slice(0, 45)}) — dùng Agent cục bộ...` };
+        state.chatLog[state.chatLog.length - 1] = { role: 'ai', text: `Gemini lỗi (${err.message.slice(0, 45)}) - dùng Agent cục bộ...` };
         renderChatLog();
       }
     }
@@ -1435,8 +1652,8 @@
     }
   }
 
-  /* ---- HERO EXPORT v3.2: HARDWARE MEDIA3 1080P (WITH GPU COLOR + GPU ZOOM + AUTO-DUCKED BGM + PEAK SFX!) ---- */
-  async function exportVideoOutput() {
+  /* ---- HERO EXPORT v3.9: HARDWARE MEDIA3 / WEBCODECS 1080P (+ DUAL NO-SFX & SPLIT-9:16!) ---- */
+  async function exportVideoOutput(opts = {}) {
     if (state.isExporting) return;
     if (!state.scenes.length) {
       if (!state.media.length) return toast('Chọn video ở tab Dựng trước!');
@@ -1446,13 +1663,15 @@
     stopPlayback();
     switchView('edit');
 
+    const disableSfx = Boolean(opts && opts.disableSfx);
+    const wantDualSecond = !disableSfx && Boolean(state.dualNoSfx) && !(opts && opts._isSecondPass);
     state.isExporting = true;
     state.exportAbortRef = { canceled: false };
     $('btnExportMain').disabled = true;
     $('btnTopExport').disabled = true;
     $('exportProgWrap').classList.add('show');
     $('exportProgFill').style.width = '5%';
-    $('exportProgText').textContent = 'Đang chuẩn bị âm thanh BGM/SFX & bộ lọc màu...';
+    $('exportProgText').textContent = disableSfx ? 'Đang xuất bản không SFX (_no_sfx)...' : 'Đang chuẩn bị âm thanh BGM/SFX & bộ lọc màu...';
 
     const mMap = new Map(state.media.map((m) => [m.id, m]));
     const is1080 = state.exportQuality !== '720p';
@@ -1468,10 +1687,10 @@
 
       if (EditorLo.NativeBridge && EditorLo.NativeBridge.hasNativeMedia3() && allHaveNativePath) {
         try {
-          // 1. Pre-mix Auto-Ducked BGM + Peak-Aligned SFX stem (if BGM or SFX active) & stage to Android cache!
           let bgmSfxPath = '';
+          const effState = disableSfx ? { ...state, sfxMode: 'none', enableSfx: false } : state;
           if (EditorLo.AudioEngine && typeof EditorLo.AudioEngine.buildMasterBgmSfxWav === 'function') {
-            const stem = await EditorLo.AudioEngine.buildMasterBgmSfxWav(state.scenes, totalDur, state);
+            const stem = await EditorLo.AudioEngine.buildMasterBgmSfxWav(state.scenes, totalDur, effState);
             if (stem && stem.wavBlob) {
               $('exportProgText').textContent = `Đang nạp track Nhạc nền${stem.sfxPlaced ? ' + ' + stem.sfxPlaced + ' SFX canh đỉnh' : ''}...`;
               $('exportProgFill').style.width = '12%';
@@ -1479,14 +1698,13 @@
             }
           }
 
-          // 2. Compute GPU Color Grading parameters for Media3 OpenGL shaders
           const colorParams = EditorLo.ColorLutEngine && typeof EditorLo.ColorLutEngine.computeMedia3ColorParams === 'function'
             ? EditorLo.ColorLutEngine.computeMedia3ColorParams(state.colorGrade)
             : null;
 
           $('exportProgText').textContent = `🚀 Đang xuất Media3 GPU (${outW}×${outH} H.264)...`;
           const payload = {
-            projectName: state.projectName || 'EditorLo_Mobile',
+            projectName: (state.projectName || 'EditorLo_Mobile') + (disableSfx ? '_no_sfx' : ''),
             width: outW,
             height: outH,
             burnSubtitles: Boolean(state.burnSubMobile && state.captionMode !== 'none'),
@@ -1522,35 +1740,48 @@
           if (res && res.ok) {
             $('exportProgFill').style.width = '100%';
             $('exportProgText').textContent = `Hoàn tất! Đã lưu Thư viện (Movies/EditorLo/${res.fileName})`;
-            toast('Đã xuất MP4 1080p (Màu + Zoom + Nhạc/SFX) vào Thư viện!');
-            if (res.galleryUri) {
+            toast(disableSfx ? 'Đã xuất bản không SFX vào Thư viện!' : 'Đã xuất MP4 1080p (Màu + Zoom + Nhạc/SFX) vào Thư viện!');
+            if (res.galleryUri && !wantDualSecond) {
               await EditorLo.NativeBridge.shareNativeVideoUri(res.galleryUri, 'Mở video trong CapCut');
+            }
+            if (wantDualSecond) {
+              state.isExporting = false;
+              setTimeout(() => exportVideoOutput({ disableSfx: true, _isSecondPass: true }), 250);
             }
             return;
           }
         } catch (nativeErr) {
-          toast(`Media3 gặp lỗi (${String(nativeErr.message || nativeErr).slice(0, 50)}) — chuyển sang bộ xuất Web...`);
+          toast(`Media3 gặp lỗi (${String(nativeErr.message || nativeErr).slice(0, 50)}) - chuyển sang bộ xuất Web...`);
         }
       }
 
-      // Fallback Web Full-HD Exporter
-      const webState = state.muteOriginalAudio ? { ...state, scenes: state.scenes.map((s) => ({ ...s, mute: true, volume: 0 })) } : state;
+      // Fallback Web Full-HD Exporter (WebCodecs + MediaRecorder)
+      const webState = {
+        ...state,
+        sfxMode: disableSfx ? 'none' : state.sfxMode,
+        enableSfx: disableSfx ? false : state.enableSfx,
+        scenes: state.muteOriginalAudio ? state.scenes.map((s) => ({ ...s, mute: true, volume: 0 })) : state.scenes
+      };
       const rendered = await EditorLo.MobileExporter.renderVideoOnDevice(
         webState,
-        (canvas, srcEl, sc, tSec, burn) => renderSceneToCanvas(canvas, srcEl, sc, tSec, burn),
+        (canvas, srcEl, sc, tSec, burn, splitBotVid) => renderSceneToCanvas(canvas, srcEl, sc, tSec, burn, splitBotVid),
         {
           quality: state.exportQuality || '1080p',
           burnSubtitles: state.burnSubMobile && state.captionMode !== 'none',
+          disableSfx,
           abortRef: state.exportAbortRef,
           onProgress: (pct, cur, tot) => {
             $('exportProgFill').style.width = `${pct}%`;
-            $('exportProgText').textContent = `Đang xuất cảnh ${cur}/${tot}... ${pct}%`;
+            $('exportProgText').textContent = `${disableSfx ? '[Không SFX] ' : ''}Đang xuất cảnh ${cur}/${tot}... ${pct}%`;
           }
         }
       );
 
       const safe = (state.projectName || 'EditorLo_Mobile').replace(/[<>:"/\\|?*]+/g, '_');
-      const fileName = `${safe}_${state.exportQuality}.${rendered.ext}`;
+      const fileName = `${safe}_${state.exportQuality}${disableSfx ? '_no_sfx' : ''}.${rendered.ext}`;
+      if (wantDualSecond) {
+        setTimeout(() => exportVideoOutput({ disableSfx: true, _isSecondPass: true }), 300);
+      }
       $('exportProgText').textContent = 'Đang mở bảng Chia sẻ → Chọn CapCut...';
       const sh = await EditorLo.NativeBridge.saveOrShareBlob(fileName, rendered.blob, 'Editor Lỏ Video', 'Chọn CapCut để mở chỉnh tiếp!');
       if (sh && sh.ok) toast(`Đã xuất ${fileName}!`);
@@ -2190,6 +2421,180 @@
       e.target.value = '';
     });
 
+    // v3.9 LUT-Free 3-Option Color Reference Matcher (100% client-side offscreen Canvas!)
+    function analyzeCanvasRgbStats(canvasEl) {
+      const c = document.createElement('canvas');
+      c.width = 96; c.height = 96;
+      const g = c.getContext('2d');
+      g.drawImage(canvasEl, 0, 0, 96, 96);
+      const data = g.getImageData(0, 0, 96, 96).data;
+      let lSum = 0, lSq = 0, sSum = 0, rSum = 0, bSum = 0;
+      const n = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i] / 255, gr = data[i + 1] / 255, b = data[i + 2] / 255;
+        const y = 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+        lSum += y; lSq += y * y;
+        rSum += r; bSum += b;
+        const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+        if (mx > 1e-4) sSum += (mx - mn) / mx;
+      }
+      const luma = lSum / n;
+      const std = Math.sqrt(Math.max(0, lSq / n - luma * luma));
+      const sat = sSum / n;
+      const warmth = (rSum - bSum) / n;
+      return { luma, std, sat, warmth };
+    }
+
+    function computeColorMatchOptions(refStats, srcStats) {
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const levels = [
+        { id: 'subtle', label: 'Nhẹ (45%)', k: 0.45 },
+        { id: 'balanced', label: 'Cân bằng (75%)', k: 0.75 },
+        { id: 'bold', label: 'Đậm (100%)', k: 1.0 }
+      ];
+      return levels.map((lv) => {
+        const exposure = Number(clamp((refStats.luma - srcStats.luma) * 1.15 * lv.k, -0.55, 0.55).toFixed(2));
+        const contrast = Math.round(clamp(((refStats.std / Math.max(0.08, srcStats.std)) - 1) * 42 * lv.k, -25, 35));
+        const saturation = Math.round(clamp(((refStats.sat / Math.max(0.08, srcStats.sat)) - 1) * 48 * lv.k, -30, 42));
+        const temperature = Math.round(clamp((refStats.warmth - srcStats.warmth) * 95 * lv.k, -35, 35));
+        return {
+          id: lv.id,
+          label: lv.label,
+          strength: lv.k,
+          grade: { exposure, contrast, saturation, temperature }
+        };
+      });
+    }
+    EditorLo.computeColorMatchOptions = computeColorMatchOptions;
+
+    function renderMobileColorMatchCards(refImgEl) {
+      const wrap = $('colorMatchMobWrap');
+      const grid = $('colorMatchMobGrid');
+      const prevC = $('previewCanvas');
+      if (!wrap || !grid || !prevC) return;
+      const refStats = analyzeCanvasRgbStats(refImgEl);
+      const srcStats = analyzeCanvasRgbStats(prevC);
+      const opts = computeColorMatchOptions(refStats, srcStats);
+      wrap.style.display = 'block';
+      grid.innerHTML = '';
+      opts.forEach((opt) => {
+        const thumbC = document.createElement('canvas');
+        thumbC.width = 160; thumbC.height = 120;
+        const gTest = { ...state.colorGrade, ...opt.grade, presetId: 'none', customLut: null };
+        EditorLo.ColorLutEngine.renderGradedFrame(thumbC, prevC, gTest, false, 1.0, 'cover');
+        const card = document.createElement('div');
+        card.className = 'cm-mob-card';
+        card.innerHTML = `<img src="${thumbC.toDataURL('image/jpeg', 0.82)}" alt="${escapeHtml(opt.label)}" /><div class="cm-mob-card-lbl">${escapeHtml(opt.label)}</div>`;
+        card.addEventListener('click', () => {
+          grid.querySelectorAll('.cm-mob-card').forEach((x) => x.classList.remove('active'));
+          card.classList.add('active');
+          Object.assign(state.colorGrade, opt.grade);
+          $('rngExp').value = Math.round((opt.grade.exposure || 0) * 100); $('valExp').textContent = $('rngExp').value;
+          $('rngCon').value = Math.round(opt.grade.contrast || 0); $('valCon').textContent = $('rngCon').value;
+          $('rngSat').value = Math.round(opt.grade.saturation || 0); $('valSat').textContent = $('rngSat').value;
+          $('rngTmp').value = Math.round(opt.grade.temperature || 0); $('valTmp').textContent = $('rngTmp').value;
+          refreshExportFeatureTags();
+          drawCurrentFrame();
+          toast(`Đã áp dụng màu khớp mẫu: ${opt.label}`);
+        });
+        grid.appendChild(card);
+      });
+      toast('Đã tạo 3 tông màu khớp ảnh mẫu (không cần LUT)!');
+    }
+    EditorLo.renderMobileColorMatchCards = renderMobileColorMatchCards;
+
+    if ($('btnMatchColorRefMob')) {
+      $('btnMatchColorRefMob').addEventListener('click', () => {
+        if ($('fileInputColorRefMob')) $('fileInputColorRefMob').click();
+      });
+    }
+    if ($('fileInputColorRefMob')) {
+      $('fileInputColorRefMob').addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const u = URL.createObjectURL(f);
+        const im = new Image();
+        im.onload = () => {
+          renderMobileColorMatchCards(im);
+          URL.revokeObjectURL(u);
+        };
+        im.src = u;
+        e.target.value = '';
+      });
+    }
+
+    // v3.9 Split-9:16 layout, Skin Smooth, Vocal Isolation, Dual No-SFX Export & Free Stock B-Roll
+    if ($('selLayoutModeMob')) {
+      $('selLayoutModeMob').addEventListener('change', (e) => {
+        state.layoutMode = e.target.value === 'split_916' ? 'split_916' : 'fullscreen';
+        savePrefs();
+        drawCurrentFrame();
+        toast(state.layoutMode === 'split_916' ? 'Đã bật Chia đôi 9:16 (B-Roll trên + Host dưới)!' : 'Đã về bố cục Toàn màn hình');
+      });
+    }
+    if ($('chkSkinSmoothMob')) {
+      $('chkSkinSmoothMob').addEventListener('change', (e) => {
+        state.skinSmooth = e.target.checked;
+        savePrefs();
+        drawCurrentFrame();
+        toast(state.skinSmooth ? 'Đã bật Làm mịn da nhẹ!' : 'Đã tắt Làm mịn da');
+      });
+    }
+    if ($('chkVoiceIsolateMob')) {
+      $('chkVoiceIsolateMob').addEventListener('change', (e) => {
+        state.voiceIsolate = e.target.checked;
+        savePrefs();
+        refreshExportFeatureTags();
+        toast(state.voiceIsolate ? 'Đã bật Lọc tách giọng / giảm nhạc nền (120Hz-3.8kHz)!' : 'Đã tắt Lọc tách giọng');
+      });
+    }
+    if ($('chkDualNoSfxMob')) {
+      $('chkDualNoSfxMob').addEventListener('change', (e) => {
+        state.dualNoSfx = e.target.checked;
+        savePrefs();
+      });
+    }
+    if ($('btnExportNoSfxOnly')) {
+      $('btnExportNoSfxOnly').addEventListener('click', () => exportVideoOutput({ disableSfx: true }));
+    }
+    if ($('btnFetchStockBrollMob')) {
+      $('btnFetchStockBrollMob').addEventListener('click', async () => {
+        const pxK = (state.pexelsApiKey || '').trim();
+        const pbK = (state.pixabayApiKey || '').trim();
+        if (!pxK && !pbK) {
+          openSheet('sheetSettings');
+          return toast('Nhập Pexels hoặc Pixabay API Key miễn phí trong Cài đặt trước!');
+        }
+        const rawQ = window.prompt('Từ khóa tìm B-Roll dọc 9:16 miễn phí (vd: cafe, matcha, salon...):', state.themePackId === 'salon' ? 'hair salon' : 'coffee cafe');
+        if (!rawQ) return;
+        toast('Đang tải B-Roll 9:16 miễn phí...');
+        try {
+          let dlUrl = '';
+          let fname = `Stock_${Date.now() % 10000}.mp4`;
+          if (pxK) {
+            const resp = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(rawQ)}&orientation=portrait&per_page=2`, { headers: { Authorization: pxK } });
+            const data = await resp.json();
+            const vid = (data.videos || [])[0];
+            const mp4 = vid && (vid.video_files || []).find((x) => (x.file_type || '').includes('mp4'));
+            if (mp4 && mp4.link) { dlUrl = mp4.link; fname = `Stock_Pexels_${vid.id}.mp4`; }
+          } else if (pbK) {
+            const resp = await fetch(`https://pixabay.com/api/videos/?key=${encodeURIComponent(pbK)}&q=${encodeURIComponent(rawQ)}&per_page=3`);
+            const data = await resp.json();
+            const hit = (data.hits || [])[0];
+            const pick = hit && (hit.videos?.medium || hit.videos?.small);
+            if (pick && pick.url) { dlUrl = pick.url; fname = `Stock_Pixabay_${hit.id}.mp4`; }
+          }
+          if (!dlUrl) return toast('Không tìm thấy clip Stock B-Roll phù hợp.');
+          const blob = await (await fetch(dlUrl)).blob();
+          const file = new File([blob], fname, { type: 'video/mp4' });
+          await handleFilesAdded([file]);
+          toast(`Đã nạp Stock B-Roll: ${fname}`);
+        } catch (err) {
+          toast('Lỗi tải Stock B-Roll: ' + String(err.message || err).slice(0, 60));
+        }
+      });
+    }
+
     // External AI Sheet (Antigravity Contact Sheet + Prompt + JSON)
     $('btnToolExportSheet').addEventListener('click', async () => {
       if (!state.media.length) return toast('Chọn clip ở tab Dựng trước.');
@@ -2242,7 +2647,7 @@
       } catch (err) { toast('JSON lỗi: ' + err.message); }
     });
 
-    // Settings Sheet (Auto-fetch real Gemini models on Save & Fetch!)
+    // Settings Sheet (Auto-fetch real Gemini models + Pexels/Pixabay Stock B-Roll keys!)
     $('btnFetchModels').addEventListener('click', () => autoFetchLiveModels($('inputApiKey').value, false));
     $('btnToggleTheme').addEventListener('click', () => { applyTheme(state.theme === 'dark' ? 'light' : 'dark'); savePrefs(); });
     $('btnCheckPwa').addEventListener('click', () => checkPwaUpdate(true));
@@ -2251,6 +2656,8 @@
       const keyChanged = newKey && newKey !== state.geminiApiKey;
       state.geminiApiKey = newKey;
       state.geminiModel = $('selectModel').value || state.geminiModel;
+      if ($('inputPexelsKeyMob')) state.pexelsApiKey = $('inputPexelsKeyMob').value.trim();
+      if ($('inputPixabayKeyMob')) state.pixabayApiKey = $('inputPixabayKeyMob').value.trim();
       state.whisperDict = $('inputDict').value.trim();
       savePrefs();
       if (keyChanged) await autoFetchLiveModels(newKey, false);

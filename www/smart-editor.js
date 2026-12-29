@@ -131,15 +131,19 @@
     return LIVE_DEMO_MARKERS.some((m) => noAcc.includes(m));
   }
 
+  const TWIST_MARKERS = ['hoa ra', 'that ra', 'von di', 'chung to', 'bat ngo', 'su that la', 'ai ngo', 'tuong la'];
+
   function scoreHookPotential(text, durSec) {
     const noAcc = normTokensNoAccent(text).join(' ');
     if (!noAcc) return 0;
     let sc = 10;
+    const wc = String(text || '').trim().split(/\s+/).filter(Boolean).length;
     if (String(text).includes('?') || HOOK_MARKERS.some((h) => noAcc.includes(h))) sc += 30;
     if (NUM_RE.test(noAcc)) sc += 22;
     const kws = (EditorLo.EditorialQC && EditorLo.EditorialQC.extractVietnameseKeywords(text, 3)) || [];
     sc += Math.min(22, kws.length * 11);
-    if (durSec >= 1.2 && durSec <= 3.6) sc += 10;
+    if (wc >= 6 && wc <= 14 && durSec >= 1.2 && durSec <= 3.2) sc += 14;
+    else if (durSec >= 1.2 && durSec <= 3.6) sc += 10;
     if (isGreetingBoilerplate(text)) sc -= 35;
     if (CTA_MARKERS.some((c) => noAcc.includes(c))) sc -= 30;
     return Math.max(0, Math.min(100, sc));
@@ -150,6 +154,10 @@
     if (idx === 0) return 'hook';
     if (total >= 3 && idx >= Math.max(1, total - Math.max(1, Math.floor(total / 4)))) {
       if (CTA_MARKERS.some((c) => noAcc.includes(c)) || idx === total - 1) return 'cta';
+    }
+    const posRatio = idx / Math.max(1, total - 1);
+    if (total >= 4 && posRatio >= 0.55 && posRatio <= 0.90 && TWIST_MARKERS.some((tm) => noAcc.includes(tm))) {
+      return 'twist';
     }
     if (isDemo) return 'proof';
     if (NUM_RE.test(noAcc)) return 'value';
@@ -607,7 +615,7 @@
               const bReason = item.tags.concat([`B-roll ${hitLbl} · giữ tiếng thoại A-roll`]).join(' · ');
               const textRole = isFreePack ? 'emphasis_caption'
                 : (NUM_RE.test(item.text) ? 'stat_metric' : 'emphasis_caption');
-              const chosenSfx = pickEventSfx(state, 'swish', cursor, lastSfxSec) || 'none';
+              const chosenSfx = pickEventSfx(state, role === 'twist' ? 'impact' : 'swish', cursor, lastSfxSec) || 'none';
               if (chosenSfx !== 'none') lastSfxSec = cursor;
               const kws = (EditorLo.EditorialQC && EditorLo.EditorialQC.extractVietnameseKeywords(item.text, 2)) || [];
 
@@ -623,6 +631,8 @@
                 keywords: kws,
                 textRole,
                 storyRole: role,
+                bgmDropout: role === 'twist',
+                sfxLevel: role === 'twist' ? 'hit' : 'soft',
                 coldOpen: Boolean(item.coldOpen),
                 _semanticHits: matched.hits,
                 editReason: bReason,
@@ -692,13 +702,15 @@
           const textRole = isFreePack ? 'emphasis_caption'
             : (role === 'hook' ? 'hook_title'
               : (role === 'cta' ? 'cta_badge'
-                : (NUM_RE.test(item.text) ? 'stat_metric' : 'emphasis_caption')));
+                : ((role === 'twist' || NUM_RE.test(item.text)) ? 'stat_metric' : 'emphasis_caption')));
 
           let wantedSfx = 'none';
-          if (role === 'hook' && idx === 0) wantedSfx = 'pop';
-          else if (idx === 1 && kept[0].coldOpen) wantedSfx = 'whoosh';
-          else if (textRole === 'stat_metric') wantedSfx = 'ding';
-          else if (role === 'cta') wantedSfx = 'pop';
+          let sfxLevel = 'accent';
+          if (role === 'hook' && idx === 0) { wantedSfx = 'pop'; sfxLevel = 'accent'; }
+          else if (role === 'twist') { wantedSfx = 'impact'; sfxLevel = 'hit'; }
+          else if (idx === 1 && kept[0].coldOpen) { wantedSfx = 'whoosh'; sfxLevel = 'soft'; }
+          else if (textRole === 'stat_metric') { wantedSfx = 'ding'; sfxLevel = 'accent'; }
+          else if (role === 'cta') { wantedSfx = 'pop'; sfxLevel = 'soft'; }
 
           const chosenSfx = pickEventSfx(state, wantedSfx, cursor, lastSfxSec) || 'none';
           if (chosenSfx !== 'none') lastSfxSec = cursor;
@@ -716,6 +728,8 @@
             keywords: kws,
             textRole,
             storyRole: role,
+            bgmDropout: role === 'twist',
+            sfxLevel,
             coldOpen: Boolean(item.coldOpen),
             _semanticHits: [],
             editReason: reasonParts.join(' · '),
